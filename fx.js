@@ -27,6 +27,7 @@
     cut: () => tone(5200, .2, { noise: 1, to: 300, vol: .3 }), blast: () => { tone(700, .45, { noise: 1, to: 60, vol: .3 }); tone(120, .4, { to: 40, type: 'sine', vol: .25 }); },
     turn: () => { tone(110, .7, { to: 440, type: 'sine', vol: .2 }); tone(300, .6, { noise: 1, to: 3200, vol: .14 }); },
     crown: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, .3 + i * .05, { at: i * .08, vol: .12 })), fall: () => [392, 330, 262].forEach((f, i) => tone(f, .28, { at: i * .16, vol: .11 })),
+    heart: v => { tone(150, .16, { to: 58, type: 'sine', vol: .34 * v }); tone(120, .2, { at: .15, to: 48, type: 'sine', vol: .26 * v }); },
     boom: () => { tone(900, .9, { noise: 1, to: 50, vol: .5 }); tone(110, .7, { to: 30, type: 'sine', vol: .4 }); },
     buy: () => { tone(440, .08); tone(660, .12, { at: .06 }); }, sell: () => { tone(660, .08); tone(440, .12, { at: .06 }); }, close: () => { tone(880, .07); tone(1175, .16, { at: .06 }); },
     win: () => kit[2].forEach((f, i) => tone(f, .28, { at: i * .1, type: kit[0], vol: loud[kit[0]] })), lose: () => [330, 277, 220].forEach((f, i) => tone(f, .3, { at: i * .15, vol: .12 }))
@@ -87,6 +88,12 @@
     else if (p === 1) { rays(e, 16, 190, [LIME, WHITE], 900); S.raise(); buzz(60); } else { S.fall(); buzz(80); }
     anim(e, [{ opacity: 1 }, { opacity: 1, offset: .88 }, { opacity: 0 }], { duration: ms, fill: 'forwards' }); return ms;
   }
+  // 相場の最後：損益 → 倍率 → 合計の順に叩きつける。終わるまでのミリ秒を返す
+  function times(raw, mult, total, up) {
+    const e = over(null, 2900); e.classList.add('goal', 'times'); const put = (at, cls, text, max, f) => setTimeout(() => { const b = document.createElement('b'); b.className = cls; letters(b, text, max); e.append(b); f(); }, at);
+    put(0, 'a', raw, 84, () => S.flip()); put(650, 'x', `×${mult}倍`, 104, () => { S.cut(); buzz(40); shake(e, 8); }); put(1450, 'sum ' + (up ? 'up' : 'down'), total, 128, () => { flash(up ? LIME : CORAL); (up ? S.crown : S.blast)(); buzz([40, 40, 80]); if (up) rays(e, 16, 220, [LIME, WHITE], 900); });
+    return 2800;
+  }
   const bomb = '<svg viewBox="0 0 100 110" aria-hidden="true"><path d="M58 28q4-20 22-16" fill="none" stroke="#f2f2f2" stroke-width="5" stroke-linecap="round"/><circle cx="82" cy="12" r="8" fill="#ff8a7a" class="spark"/><rect x="42" y="22" width="24" height="14" rx="3" fill="#f2f2f2"/><circle cx="50" cy="68" r="38" fill="#28282e" stroke="#f2f2f2" stroke-width="5"/><path d="M28 60q4-14 17-18" fill="none" stroke="#a8a8b0" stroke-width="5" stroke-linecap="round"/></svg>';
   // 音の準備。ブラウザは、画面を一度押すまで音を止めていることが多い
   function wake() { const A = root.AudioContext || root.webkitAudioContext; if (!ctx && A) ctx = new A({ latencyHint: 'balanced' }); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; }
@@ -97,5 +104,5 @@
     if (b.disabled || b.getAttribute('aria-disabled') === 'true') { S.off(); shake(b, 4); return; }
     buzz(12); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130);
   }, true);
-  root.FX = { audio: () => ctx, wake, out, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, role, pass, drop, goal, bomb, calm, mute: v => { muted = v; } };
+  root.FX = { audio: () => ctx, wake, out, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, role, pass, drop, goal, times, bomb, calm, mute: v => { muted = v; } };
 })(window);

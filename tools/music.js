@@ -56,23 +56,15 @@ const SONGS = {
     const M = ['A3 C4 A3 D4 C4', 'B3 D4 B3 E4 D4', 'G3 B3 G3 D4 B3', 'A3 C4 E4 D4 C4', 'A3 C4 A3 E4 C4', 'B3 D4 B3 E4 D4', 'G3 B3 D4 E4 D4', 'G3 B3 G3 E3 G3'], S = [-.5, .5, .5, .5, .5, 1.5];
     hook(p, 'reed', 0, S, M, .2, { pan: .12 }); hook(p, 'reed', 8, S, M, .2, { pan: .12 }); hook(p, 'guitar', 8, S, M.map((x, i) => i % 2 ? x.replace(/\d/g, d => +d + 1) : ''), .16, { pan: -.4 });
   }),
-  blackjack: () => song({ bpm: 98, bars: 16, swing: .12, room: .15, lp: 6200 }, p => {
-    for (let m = 0; m < 16; m++) { const b = m * 4, A = m % 4 > 1, c = A ? 'G3 C#4 E4 A4' : 'G3 B3 D4 F#4', r = A ? ['A1', 'A2', 'E2', 'G2'] : ['E2', 'E2', 'B1', 'D2']; [[0, 0, .6], [.75, 1, .3], [1.5, 0, .4], [2.25, 2, .4], [2.75, 3, .4], [3.5, 2, .35]].forEach(([x, i, d]) => p('bass', b + x, r[i], d, .52, { send: .1 }));
-      [0, .5, .75, 1.5, 2, 2.5, 2.75, 3.5].forEach((x, i) => p('mute', b + x, A ? ['A3', 'E4', 'G4', 'A3'][i % 4] : ['E3', 'B3', 'D4', 'E4'][i % 4], .2, .34, { pan: .4 })); chord(p, 'epiano', b + .5, c, .35, .15, { pan: -.3 }); chord(p, 'epiano', b + 2, c, .9, .15, { pan: -.3 }); for (const x of [0, 1.75, 2.5]) p('kick', b + x, 0, 1, .55, { send: .1 }); for (const x of [1, 3]) p('snare', b + x, 0, 1, .4); for (let x = 0; x < 4; x += .5) p('hat', b + x, 0, 1, x % 1 ? .3 : .2, { pan: .25, send: .2 }); }
-    const E = 'E5 D5 E5 B4 D5 B4', A = 'E5 C#5 E5 C#5 A4 G4', S = [.5, .25, .25, -.5, .5, .5, 1.5];
-    hook(p, 'guitar', 0, S, [E, '', A, '', E, E, A, A], .25, { pan: .1 }); hook(p, 'guitar', 8, S, [E, E, A, A, E, E, A, A], .25, { pan: .1 }); hook(p, 'mallet', 8, S, [E, '', A, '', E, '', A, ''], .13, { pan: -.35 });
-  }),
-  hilo: () => song({ bpm: 112, bars: 16, room: .22, lp: 7000 }, p => {
-    const C = [['C4 E4 G4', 'C2'], ['B3 D4 G4', 'G1'], ['C4 E4 A4', 'A1'], ['C4 F4 A4', 'F1'], ['C4 E4 G4', 'C2'], ['B3 D4 G4', 'G1'], ['C4 F4 A4', 'F1'], ['B3 D4 G4', 'G1']];
-    for (let m = 0; m < 16; m++) { const [c, r] = C[m % 8], b = m * 4, n = c.split(' '); [0, 1.5, 2.5].forEach(x => p('bass', b + x, midi(r) + 12, .8, .42, { send: .15 })); for (let x = 0; x < 8; x++) p('mallet', b + x / 2, n[[0, 1, 2, 1, 0, 2, 1, 2][x]], .4, x % 2 ? .13 : .18, { pan: -.3 }); for (const x of [1, 3]) chord(p, 'guitar', b + x, c, .5, .12, { pan: .35 }); for (const x of [0, 2]) p('kick', b + x, 0, 1, .4, { send: .1 }); for (const x of [1, 3]) p('brush', b + x, 0, 1, .5); for (let x = .5; x < 4; x++) p('hat', b + x, 0, 1, .22, { pan: .3 }); }
-    const M = ['E5 G5 C6 G5 E5 G5', 'D5 G5 B5 G5 D5 G5', 'C5 E5 A5 E5 C5 E5', 'C5 F5 A5 F5 C5 A4', 'E5 G5 C6 G5 E5 G5', 'D5 G5 B5 G5 D5 G5', 'A5 F5 C5 F5 A5 C6', 'B5 G5 D5 G5 B5 G5'], S = [.5, .5, 1, .5, .5, 1];
-    hook(p, 'mallet', 0, S, M, .22, { pan: .1 }); hook(p, 'mallet', 8, S, M, .24, { pan: .1 });
-  }),
-  bomb: () => song({ bpm: 92, bars: 16, room: .34, lp: 5000 }, p => {
-    const C = [['D3 A3 F4', 'D2'], ['D3 Bb3 F4', 'Bb1'], ['D3 G3 Bb3', 'G1'], ['C#3 A3 E4', 'A1']];
-    for (let m = 0; m < 16; m++) { const [c, r] = C[m >> 1 & 3], b = m * 4; if (!(m % 2)) chord(p, 'pad', b, c, 7.6, .085, { pan: -.1 }); for (const x of [0, .5, 1.5, 2, 2.5, 3.5]) p('bass', b + x, r, .4, x % 2 ? .3 : .42, { send: .3 }); for (let x = 0; x < 4; x++) p('clock', b + x, x % 2 ? 88 : 93, 1, .16, { pan: x % 2 ? .4 : -.4, loose: 0 }); p('kick', b, 0, 1, .5); p('kick', b + .5, 0, 1, .28); if (m % 2) p('brush', b + 3, 0, 1, .4); }
-    const M = ['D4 F4 A4 F4', 'D4 F4 A4 D4', 'D4 F4 Bb4 F4', 'D4 F4 Bb4 D4', 'D4 G4 Bb4 G4', 'D4 G4 Bb4 D4', 'C#4 E4 A4 E4', 'C#4 E4 G4 E4'], S = [.5, .5, -.5, .5, 1, -1];
-    hook(p, 'epiano', 0, S, M.map((x, i) => i % 2 ? '' : x), .2, { pan: .3 }); hook(p, 'epiano', 8, S, M, .22, { pan: .3 }); hook(p, 'mallet', 8, S, M.map(x => x.replace(/\d/g, d => +d + 1)), .09, { pan: -.35 });
+  bomb: () => song({ bpm: 138, bars: 16, room: .26, lp: 5600 }, p => {
+    // 心臓の音と、半音で行き来する低音で追いつめる。後半は音を足して高くしていく
+    const C = [['D3 A3 F4', 38], ['D3 Bb3 F4', 38], ['D3 G3 Bb3', 43], ['C#3 G3 E4', 45]];
+    for (let m = 0; m < 16; m++) { const [c, r] = C[m >> 1 & 3], b = m * 4, late = m > 7; if (!(m % 2)) chord(p, 'pad', b, c, 7.4, late ? .1 : .075);
+      for (let x = 0; x < 8; x++) p('bass', b + x / 2, r + [0, 0, 1, 0, 0, 0, 1, -1][x], .4, x % 2 ? .34 : .44, { send: .15, loose: .002 });
+      for (const x of [0, 2]) { p('kick', b + x, 0, 1, .7, { loose: 0 }); p('kick', b + x + .5, 0, 1, .42, { loose: 0 }); } for (let x = 0; x < 8; x++) p('clock', b + x / 2, x % 2 ? 81 : 86, 1, x % 2 ? .1 : .17, { pan: x % 2 ? .4 : -.4, loose: 0 });
+      if (late) { p('snare', b + 1, 0, 1, .22); p('snare', b + 3, 0, 1, .28); if (m % 4 === 3) for (let x = 0; x < 8; x++) p('snare', b + 2 + x / 4, 0, 1, .08 + x * .03); } }
+    const S = [.5, .5, .5, .5, -.5, .5, 1], M = ['D4 F4 D4 A4 G#4 A4', 'D4 F4 D4 A4 C5 A4', 'D4 F4 D4 Bb4 A4 Bb4', 'D4 F4 D4 Bb4 D5 Bb4', 'D4 G4 D4 Bb4 A4 Bb4', 'D4 G4 D4 Bb4 D5 Bb4', 'E4 G4 E4 A4 G#4 A4', 'E4 G4 A4 C#5 E5 C#5'];
+    hook(p, 'epiano', 0, S, M, .2, { pan: .25 }); hook(p, 'epiano', 8, S, M, .22, { pan: .25 }); hook(p, 'mallet', 8, S, M.map(x => x.replace(/\d/g, d => +d + 1)), .12, { pan: -.3 });
   }),
   market: () => song({ bpm: 116, bars: 16, room: .24, lp: 6000 }, p => {
     const C = [['A3 C4 E4', 'A1'], ['A3 C4 F4', 'F1'], ['G3 C4 E4', 'C2'], ['G3 B3 D4', 'G1']];

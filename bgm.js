@@ -1,10 +1,11 @@
 // BGM。曲はすべて自作（tools/music.js で作る）。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
 (function (root) {
   'use strict';
-  const BPM = { home: 78, poker: 104, blackjack: 98, hilo: 112, bomb: 92, market: 116, daifugo: 126 }; // どの曲も4拍×16小節
+  const SAME = { blackjack: 'poker', hilo: 'poker' }; // ポーカーと同じ曲を使うゲーム
+  const BPM = { home: 78, poker: 104, bomb: 138, market: 116, daifugo: 126 }; // どの曲も4拍×16小節
   const VOL = [.4, .45, .5], HEAD = .5; // ピンチのとき（1・2）は少し大きくする。ファイルの頭0.5秒は、つなぎ目用の余り
   let on = true, name = null, hot = 0, cur = null, ready = false, err = null; const songs = {};
-  const wanted = () => on && !document.hidden ? name : null;
+  const song = n => SAME[n] || n, wanted = () => on && !document.hidden && name ? song(name) : null;
   const load = (c, n) => songs[n] = songs[n] || fetch(`music/${n}.mp3`).then(x => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(b => { err = null; return songs[n].buf = b; }).catch(e => { delete songs[n]; err = String(e && e.message || e); });
   function sync() { // いま流すべき曲と、実際に流れている曲を合わせる
     if (!ready) return; const c = FX.wake(), want = wanted(); if (cur && cur.n !== want) stop(c); if (!want || cur) return;
@@ -21,7 +22,7 @@
   setInterval(() => { if (ready && wanted() && (!cur || FX.audio().state !== 'running')) sync(); }, 1500); // 読み込みに失敗した曲や、中断された音をもう一度試す
   root.BGM = {
     play(n) { if (n === name) return; name = n; hot = 0; if (on) open(); sync(); }, on(v) { on = v; if (v && name) open(); sync(); },
-    heat(h) { if (h === hot) return; hot = h; if (cur && cur.n === name) fade(VOL[h], 1.5); },
+    heat(h) { if (h === hot) return; hot = h; if (cur && cur.n === song(name)) fade(VOL[h], 1.5); },
     state: () => ({ on, name, now: cur && cur.n, hot, playing: !!cur && FX.audio().state === 'running', at: cur ? FX.audio().currentTime - cur.t : 0, vol: cur ? cur.g.gain.value : 0, err })
   };
 })(window);

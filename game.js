@@ -436,13 +436,19 @@
     app.querySelectorAll('.page [role=switch]').forEach(b => { b.setAttribute('aria-checked', !!R.rule[b.dataset.k]); b.disabled = !R.mine; }); app.querySelectorAll('.page .seg button').forEach(b => { const y = R.rule.joker === +b.dataset.v; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); b.disabled = !R.mine; });
     app.querySelectorAll('.page .check').forEach(b => { b.setAttribute('aria-checked', !!(R.rule.ban >> b.dataset.b & 1)); b.disabled = !R.mine; }); if ($('.page .more em')) $('.page .more em').textContent = ban ? ban + '種類' : 'なし';
   }
+  // スタンプは、ひとことを縦書きした札。送った人の席に投げ込まれる
+  const stampCard = i => `<i>${'♥♠♦♣'[i % 4]}</i><b${Friend.WORDS[i].length > 3 ? ' class="long"' : ''}>${Friend.WORDS[i]}</b>`;
   function frStamps(b) { // 押すと6つの言葉が開く。もう一度押すと閉じる
     const old = $('.stamps'); b.setAttribute('aria-expanded', !old); if (old) return old.remove(); const p = document.createElement('div'); p.className = 'stamps'; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'スタンプ');
-    p.innerHTML = Friend.WORDS.map((x, i) => `<button data-i="${i}">${x}</button>`).join(''); p.onclick = e => { const x = e.target.closest('button'); if (!x) return; e.stopPropagation(); S.tap(); Friend.say(+x.dataset.i); p.remove(); b.setAttribute('aria-expanded', false); }; b.closest('.bar').after(p); p.querySelector('button').focus({ focusVisible: false });
+    p.innerHTML = Friend.WORDS.map((x, i) => `<button class="sc${i % 2 ? '' : ' red'}" data-i="${i}" aria-label="${x}">${stampCard(i)}</button>`).join(''); p.onclick = e => { const x = e.target.closest('button'); if (!x) return; e.stopPropagation(); S.tap(); Friend.say(+x.dataset.i); p.remove(); b.setAttribute('aria-expanded', false); }; b.closest('.bar').after(p); p.querySelector('button').focus({ focusVisible: false });
   }
-  function frSaid({ name, i, me }) { // 誰かがスタンプを送った。上に重ねて2秒ほど出す
-    let box = document.querySelector('.said'); if (!box) { box = document.createElement('div'); box.className = 'said'; box.setAttribute('role', 'status'); document.body.append(box); } const p = document.createElement('p'); p.className = me ? 'mine' : ''; p.innerHTML = `<small>${esc(String(name))}</small>${Friend.WORDS[i]}`;
-    box.append(p); while (box.children.length > 3) box.firstChild.remove(); if (!me) FX.buzz(20); setTimeout(() => { p.remove(); if (!box.children.length) box.remove(); }, 2200);
+  function frSaid({ name, i, me, u }) { // 誰かがスタンプを送った。その人の席へ札を投げ、2秒ほどで消す
+    const all = Friend.people().filter(p => p.on).slice(0, 4), who = me ? Friend.uid() : u, at = m.lobby ? app.querySelectorAll('.seats li')[all.findIndex(p => p.u === who)] : me ? $('.seat.me') : app.querySelectorAll('.seat.foe')[m.foes ? m.foes.findIndex(f => f.u === who) : 0];
+    let box = document.querySelector('.said'); if (!box) { box = document.createElement('div'); box.className = 'said'; box.setAttribute('role', 'status'); document.body.append(box); }
+    const p = document.createElement('p'), q = (at || app).getBoundingClientRect(), W = 88, H = 126, x = clamp(m.lobby ? q.left + q.width * .62 : me ? q.left + q.width * .5 : q.left + q.width / 2, W / 2 + 10, innerWidth - W / 2 - 10), y = clamp(m.lobby ? q.top + q.height / 2 : me ? q.top - 30 : q.top + q.height * .75, H / 2 + 10, innerHeight - H / 2 - 10), a = (Math.random() < .5 ? -1 : 1) * (5 + Math.random() * 7);
+    p.className = 'sc' + (i % 2 ? '' : ' red'); p.innerHTML = `${stampCard(i)}<small>${esc(String(name))}</small>`; Object.assign(p.style, { left: x - W / 2 + 'px', top: y - H / 2 + 'px', rotate: a + 'deg' }); box.append(p); S.flip(); if (!me) FX.buzz(20);
+    FX.anim(p, [{ transform: `translateY(${me ? 420 : -420}px) rotate(${me ? 200 : -200}deg)` }, { transform: 'scale(1.12)', offset: .8 }, { transform: 'none' }], { duration: 340, easing: 'ease-out' });
+    while (box.children.length > 4) box.firstChild.remove(); setTimeout(() => { FX.anim(p, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' }); setTimeout(() => { p.remove(); if (!box.children.length) box.remove(); }, 180); }, 2100);
   }
   function frRoom() { // 誰がいるか、つながっているかを画面に出す
     const R = Friend.room; if (!R || !m || !m.friend) return; if ($('[data-a=stamps]')) { $('[data-a=stamps]').hidden = !R.say; $('.bar > .sub').hidden = R.say; } const hostOn = R.guests[R.host] && R.guests[R.host].on, lost = R.online === false ? '電波が切れています' : hostOn === false ? '部屋を作った人を待っています' : '';
@@ -519,9 +525,9 @@
 
   // ---- 2. 爆弾チキン ----
   function bombStart() {
-    Object.assign(m, { fuse: E.bomb.fuse(r), t: 0, held: 0, me: 0, bot: 0, turn: r() < .5 ? 'me' : 'bot', wait: 2.4, tick: 0 }); m.plan = E.bomb.hold(r, 0, 0, 0, m.sk);
+    Object.assign(m, { fuse: E.bomb.fuse(r), t: 0, held: 0, me: 0, bot: 0, turn: r() < .5 ? 'me' : 'bot', wait: 2.4, tick: 0 }); m.plan = E.bomb.hold(r, 0, 0, 0, m.sk); m.heart = 0;
     const half = (me, name) => `<div class="half ${me ? 'me' : 'foe'}"><i class="fill"></i><p class="nm">${name}${me ? '' : ` <b class="num fr8">${num(m.foe.rate)}</b>`}</p><p class="num"><b class="sec">0.0</b><small> / ${E.bomb.GOAL}</small></p></div>`;
-    app.innerHTML = `${bar()}<div class="arena">${half(1, myName())}${half(0, m.foe.name)}<div class="fly mid"><div class="in">${FX.bomb}</div></div><p class="say num"></p></div><button class="lime huge bottom" id="pass" data-a="pass" aria-disabled="true">渡す</button>`;
+    app.innerHTML = `${bar()}<div class="arena">${half(1, myName())}${half(0, m.foe.name)}<div class="fly mid"><div class="in">${FX.bomb}</div></div><i class="beat"></i><p class="say num"></p></div><button class="lime huge bottom" id="pass" data-a="pass" aria-disabled="true">渡す</button>`;
     loop(bombTick); bombTick(0);
   }
   function bombSide(first) {
@@ -543,6 +549,8 @@
     for (const [c, k] of [['me', 'me'], ['foe', 'bot']]) { $(`.${c} .fill`).style.transform = `scaleY(${clamp(m[k] / E.bomb.GOAL, 0, 1)})`; $(`.${c} .sec`).textContent = Math.min(m[k], E.bomb.GOAL).toFixed(1); }
     mood(); if (m.over) return; const mine = m.turn === 'me';
     m.tick -= .033; if (m.tick <= 0) { S.tick(mine); m.tick = Math.max(.1, .55 - m.t * .03); }
+    // 心臓の音。時間がたつほど速く大きくなり、自分が持っている間はさらに強くなる
+    if (m.t >= m.heart) { const k = clamp(m.t / 15, 0, 1), v = (mine ? .75 : .45) + k * .5; m.heart = m.t + 1 - k * .62; S.heart(v); if (mine) FX.buzz([20, 110, 16]); FX.anim($('.beat'), [{ opacity: 0 }, { opacity: .25 + k * .6, offset: .18 }, { opacity: 0 }], 380); }
     if (!FX.calm) { const s = 2 + m.t * .4; $('.fly .in').style.transform = `translate(${(Math.random() - .5) * s}px,${(Math.random() - .5) * s}px) scale(${1 + m.t * .02})`; }
     off(b, !mine || m.held < E.bomb.MIN); 
   }
@@ -567,17 +575,17 @@
     else {
       m.t += dt; const end = M.PRE + M.SEC * M.TPS;
       while (m.i < Math.min(end, M.PRE + Math.floor(m.t * M.TPS))) { m.pl += m.pos * (m.price[m.i + 1] - m.price[m.i]); m.i++; }
-      if (m.i >= end) return marketEnd('時間切れ', m.pl > 0 ? 'up' : 'down');
+      if (m.i >= end) return marketEnd('時間切れ');
       mood(); const left = Math.ceil(M.SEC - m.t); if (left <= 5 && left !== m.n) { m.n = left; S.tick(true); FX.pop($('#sec'), 1.8); }
     }
     marketDraw();
   }
   function marketDraw() {
-    const M = E.market, unit = m.stake || 1, g = M.gain(m.pl, m.mult), go = m.wait <= 0, e = $('#gain'), v = m.stake ? g * unit : g * 100;
+    const M = E.market, unit = m.stake || 1, g = M.gain(m.pl), go = m.wait <= 0, e = $('#gain'), v = m.stake ? g * unit : g * 100;
     e.textContent = m.stake ? sign(v) : (g > 0 ? 'プラス' : g < 0 ? 'マイナス' : '±0'); e.className = 'num ' + (g > .01 ? 'up' : g < -.01 ? 'down' : ''); $('#sec').textContent = Math.max(0, Math.ceil(M.SEC - m.t));
     $('#fill').style.transform = `scaleX(${clamp(1 - m.t / M.SEC, 0, 1)})`;
     // 持っていないときは買い・売り、持っているときは決済
-    const side = Math.sign(m.pos), open = m.pos * (m.price[m.i] - m.entry), openV = m.stake ? sign(open / M.UNIT * unit * m.mult) : (open >= 0 ? 'プラス' : 'マイナス'), key = [m.pos, go].join();
+    const side = Math.sign(m.pos), open = m.pos * (m.price[m.i] - m.entry), openV = m.stake ? sign(open / M.UNIT * unit) : (open >= 0 ? 'プラス' : 'マイナス'), key = [m.pos, go].join();
     if (m.view !== key) {
       m.view = key; const o = go ? 'false' : 'true';
       $('#entry').innerHTML = side ? `<button class="huge close" data-a="pos" data-v="0">決済<small id="open" class="num"></small></button>`
@@ -598,10 +606,13 @@
     const now = m.price[m.i], st = $('.state'), got = m.pos * (now - m.entry);
     if (v) { m.entry = now; m.pl -= M.FEE; } m.pos = v; m.marks.push({ i: m.i, v });
     if (v) { const up = v > 0;  (up ? S.buy : S.sell)(); FX.flash(up ? '#c6f135' : '#ff8a7a'); st.textContent = up ? '▲ 買い中' : '▼ 売り中'; st.className = 'state ' + (up ? 'up' : 'down'); }
-    else { const g = m.stake ? ' ' + sign(got / M.UNIT * m.stake * m.mult) : ''; FX.burst((got >= 0 ? '利確' : '損切り') + g, got >= 0 ? 'up' : 'down'); S.close(); st.textContent = ''; st.className = 'state'; }
+    else { const g = m.stake ? ' ' + sign(got / M.UNIT * m.stake) : ''; FX.burst((got >= 0 ? '利確' : '損切り') + g, got >= 0 ? 'up' : 'down'); S.close(); st.textContent = ''; st.className = 'state'; }
     FX.buzz(35); FX.pop(st, 1.12); marketDraw();
   }
-  function marketEnd(t, cls) { m.over = true; stop(); const idle = !m.marks.length; if (idle) m.pl = -E.market.IDLE * E.market.UNIT; marketDraw(); const g = E.market.gain(m.pl, m.mult); FX.burst(idle ? '売買なし' : t); later(1500, () => { const n = m.marks.filter(k => k.v).length; finish(g, g > 0 ? '勝ち' : g < 0 ? '負け' : '変わらず', `<p>${n ? `${m.mult}倍　${n}回　${Math.min(60, Math.round(m.t))}秒` : '売買なし'}</p>`); }); }
+  function marketEnd(t) { // 60秒の損益を出してから、最初に選んだ倍率を掛ける
+    m.over = true; stop(); const idle = !m.marks.length, k = m.mult; if (idle) m.pl = -E.market.IDLE * E.market.UNIT; marketDraw(); const raw = Math.round(E.market.gain(m.pl) * m.stake), sum = raw * k; FX.burst(idle ? '売買なし' : t); S.close();
+    later(1050, () => later(raw && k > 1 ? FX.times(sign(raw), k, sign(sum), sum > 0) : 250, () => { const n = m.marks.filter(x => x.v).length; finish(sum / m.stake, sum > 0 ? '勝ち' : sum < 0 ? '負け' : '変わらず', `<p>${sign(raw)} × ${k}倍${n ? `　${n}回　${Math.min(60, Math.round(m.t))}秒` : '　売買なし'}</p>`); }));
+  }
 
   // ---- 操作 ----
   app.addEventListener('click', e => {
@@ -622,7 +633,7 @@
     else if (['hit', 'stand'].includes(a)) bjAct(a);
     else if (a === 'card') dfPick(+b.dataset.c); else if (a === 'skip') { if (m.mine && D.legal(m.g, null)) dfPlay(null); } else if (a === 'put') { if (m.mine && D.legal(m.g, m.sel)) dfPlay(m.sel); } else if (a === 'num') dfNum(+b.dataset.v); else if (a === 'bomb') { if (m.mine && D.legal(m.g, m.nums)) dfPlay(m.nums); }
     else if (a === 'hilo') hiloPick(+b.dataset.v); else if (a === 'bank') { if (!m.busy && m.val > 1) hiloBank(); }
-    else if (a === 'pass') { if (!m.over && m.turn === 'me' && m.held >= E.bomb.MIN) pass(); } else if (a === 'pos') position(+b.dataset.v); else if (a === 'cash' && !m.over && m.wait <= 0) marketEnd('確定', m.pl >= 0 ? 'up' : 'down');
+    else if (a === 'pass') { if (!m.over && m.turn === 'me' && m.held >= E.bomb.MIN) pass(); } else if (a === 'pos') position(+b.dataset.v); else if (a === 'cash' && !m.over && m.wait <= 0) marketEnd('確定');
   });
   addEventListener('keydown', e => { if (!m || e.repeat) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
   gate();

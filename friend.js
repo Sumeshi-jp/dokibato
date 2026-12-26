@@ -27,7 +27,7 @@ const Friend = (function () {
     on('host', v => { if (!v) { close(); tell('closed'); } });
     s.off.push(d.onChildAdded(at('log'), v => { if (s !== me) return; const e = read(v.val()); if (!e) return; (s.logs[e.k] = s.logs[e.k] || {})[v.key] = e; tell('log'); }));
     s.off.push(d.onValue(d.ref(db, '.info/serverTimeOffset'), v => { me.skew = v.val() || 0; }));
-    const said = v => { const x = v.val(), p = me.guests[v.key]; if (s === me && v.key !== uid && p && x && WORDS[x.i] && Math.abs(Date.now() + me.skew - x.at) < 8000) tell('say', { name: p.name, i: x.i }); }; // 入る前の古いスタンプは出さない
+    const said = v => { const x = v.val(), p = me.guests[v.key]; if (s === me && v.key !== uid && p && x && WORDS[x.i] && Math.abs(Date.now() + me.skew - x.at) < 8000) tell('say', { name: p.name, i: x.i, u: v.key }); }; // 入る前の古いスタンプは出さない
     s.off.push(d.onChildAdded(at('say'), said, () => {}), d.onChildChanged(at('say'), said, () => {})); d.get(at('say')).then(() => { if (s === me) { me.say = true; tell('room'); } }).catch(() => {}); // 決まりがまだ反映されていない間は、ボタンを出さない
     on('hand/' + uid, v => { s.hand = read(v); ready(); tell('log'); });
     on('guests', v => { s.guests = v || {}; tell('room'); if (T) watch(); });
@@ -136,7 +136,7 @@ const Friend = (function () {
 
   return {
     WORDS, say: i => { if (!s || !s.say || Date.now() - (s.last || 0) < 1200) return; s.last = Date.now(); const me = s; d.set(at('say/' + uid), { i, at: d.serverTimestamp() }).then(() => { if (s === me) tell('say', { name: me.name, i, me: true }); }, () => { me.say = false; if (s === me) tell('room'); }); },
-    carryOut, carryIn, carryDone, make, join, leave, start, people, on: f => { tell = f; },
+    carryOut, carryIn, carryDone, make, join, leave, start, people, uid: () => uid, on: f => { tell = f; },
     seats: g => G[g].seats, given: (k, n) => s && s.hand && s.hand.k === k && s.hand.a ? s.hand.a[n] : undefined, hand: k => s && s.hand && s.hand.k === k ? s.hand.h : [],
     log: (k, n) => s && s.logs[k] ? s.logs[k][n] : null, move: (k, n, c) => { if (s) d.set(at('move/' + uid), JSON.stringify({ k, n, c })).catch(() => {}); },
     setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(pack(s.rule)); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },
