@@ -79,7 +79,7 @@
   }
   function home() {
     stop(); m = null; app.className = 'home'; BGM.play('home'); FX.kit('home');
-    app.innerHTML = `<div class="top"><h1>レート戦</h1><button class="burger" data-a="menu" aria-label="メニュー" aria-haspopup="dialog"><i></i><i></i><i></i></button></div>${data.notice ? `<p class="down">${data.notice}</p>` : ''}
+    app.innerHTML = `<div class="top"><h1><img class="logo-h" src="logo.svg" alt="ドキドキバトル" width="186" height="34"></h1><button class="burger" data-a="menu" aria-label="メニュー" aria-haspopup="dialog"><i></i><i></i><i></i></button></div>${data.notice ? `<p class="down">${data.notice}</p>` : ''}
       <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num">${num(data[k].rate)}</span></button>`).join('')}</div>`;
     data.notice = null; save(); N.push(data);
   }

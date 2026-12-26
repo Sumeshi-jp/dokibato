@@ -3,10 +3,10 @@
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 16px/1.85 "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; overflow-wrap: anywhere; }
 header, main { max-width: 640px; margin: 0 auto; padding: 0 16px; }
-header { padding-top: max(12px, env(safe-area-inset-top)); } header a { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; color: var(--text); font-size: 20px; line-height: 1; font-weight: 900; text-decoration: none; } header img { border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+header { padding-top: max(12px, env(safe-area-inset-top)); } header a { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; color: var(--text); font-size: 20px; line-height: 1; font-weight: 900; text-decoration: none; } header img { border-radius: 8px; box-shadow: 0 0 0 1px var(--line); } header .w { height: 28px; width: auto; border-radius: 0; box-shadow: none; }
 h1 { margin-top: 12px; font-size: 26px; line-height: 1.4; font-weight: 900; word-break: keep-all; } h2 { margin: 40px 0 8px; font-size: 20px; line-height: 1.5; font-weight: 900; } p + p { margin-top: 10px; } .lead { margin-top: 10px; }
 ol, ul { padding-left: 1.5em; } li { padding: 3px 0; } li::marker { color: var(--lime); font-weight: 800; }
 .go { display: block; margin: 20px 0 0; padding: 14px; border-radius: 10px; background: var(--lime); box-shadow: 0 5px 0 #87a81b; color: var(--bg); font-size: 18px; font-weight: 900; text-align: center; text-decoration: none; } .go:active { transform: translateY(5px); box-shadow: none; } a:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 .cs { white-space: nowrap; } table { width: 100%; font-size: 15px; border-collapse: collapse; line-height: 1.5; } th, td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; } th { font-weight: 800; } thead th { font-size: 13px; color: var(--sub); } .n { font: 700 22px/1 var(--num); text-align: right; white-space: nowrap; padding-right: 0; } thead .n { font: inherit; font-size: 13px; }
 .c { display: inline-block; width: 23px; margin-right: 2px; padding: 4px 0 3px; border-radius: 4px; background: #fff; color: #0d0d0f; font: 800 14px/1.1 system-ui, sans-serif; text-align: center; } .c.r { color: #d4321f; } .c.x { opacity: .4; }
-main a:not(.go) { color: var(--lime); }
+th a { white-space: nowrap; } main a:not(.go) { color: var(--lime); }
