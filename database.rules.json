@@ -23,6 +23,16 @@
             "$other": { ".validate": false }
           }
         },
+        "say": {
+          ".read": "auth != null",
+          "$u": {
+            ".write": "auth != null && auth.uid === $u && root.child('rooms').child($c).child('host').exists() && (!data.exists() || now - data.child('at').val() > 900)",
+            ".validate": "newData.hasChildren(['i', 'at'])",
+            "i": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5 && newData.val() % 1 === 0" },
+            "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
         "move": { "$u": { ".write": "auth != null && auth.uid === $u && root.child('rooms').child($c).child('host').exists()", ".validate": "newData.isString() && newData.val().length < 200" } },
         "$other": { ".validate": false }
       }

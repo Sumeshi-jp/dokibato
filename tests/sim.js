@@ -125,3 +125,11 @@ hilo('でたらめ', (d, i, v, r) => v > 1.9 ? 0 : O.rank(d[i]) === 12 ? -1 : O.
 for (const x of [1000, 1900, 2800]) hilo('残りを数える', (d, i, v, r, q) => { const p = count(d, i), g = [true, false].map((up, k) => p[k] * Math.min(H.MAX, v * H.step(d[i], up, q)) / v - (1 - p[k]) * .02), m = Math.max(...g); return v > 1 && m < 1 ? 0 : g[0] >= g[1] ? 1 : -1; }, x);
 for (const n of M.LEVS) { assert.strictEqual(M.gain(30, n), .5 * n); assert.strictEqual(M.gain(-120, n), -2 * n); }
 console.table(out);
+
+// 今日のお題（daily.js）
+{
+  const A = require('assert'), Y = require('../daily.js'), D0 = '2026-12-31', D1 = '2027-01-01', mk = () => Object.fromEntries(['poker', 'daifugo', 'blackjack', 'hilo', 'bomb', 'market'].map(k => [k, {}]));
+  for (let i = 0; i < 400; i++) { const d = Y.day(new Date(2026, 0, 1 + i)), t = Y.tasks(d); A.equal(new Set(t.map(x => x.text)).size, 3); A.notEqual(t[0].text.split('で')[0], t[1].text.split('で')[0]); }
+  const x = mk(), all = d => { for (let n = 0; n < 2; n++) for (const k in mk()) Y.record(x, k, 1, d); }; all(D0); A.ok(Y.list(x, D0).every(t => t.now === t.need)); A.equal(Y.days(x, D0), 1); all(D1); A.equal(Y.days(x, D1), 2); A.equal(Y.days(x, '2027-01-03'), 0);
+  A.equal(x.poker.run, 4); Y.record(x, 'poker', 0, D1); A.equal(x.poker.run, 4); Y.record(x, 'poker', -1, D1); A.equal(x.poker.run, 0); A.equal(x.poker.best, 4); console.log('今日のお題：OK');
+}

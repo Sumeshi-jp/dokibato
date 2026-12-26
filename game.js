@@ -5,12 +5,12 @@
   const $ = s => app.querySelector(s), KEY = 'rate-battle-v1', clamp = E.clamp;
   const GAMES = { poker: ['ポーカー'], daifugo: ['大富豪'], blackjack: ['ブラックジャック'], hilo: ['ハイ＆ロー'], bomb: ['爆弾チキン'], market: ['ひとり相場'] };
   const P = E.people, N = RateNet, TOP = 10000; // 順位が出るのは1万位以内
-  let data = load(), m = null, r = null, clock = null, limit = null; FX.mute(data.muted); BGM.on(data.bgm);
+  let data = load(), last = null, m = null, r = null, clock = null, limit = null; FX.mute(data.muted); BGM.on(data.bgm);
 
   function load() {
     const d = {}; for (const k in GAMES) d[k] = { rate: 1000, win: 0, lose: 0, bet: 1 }; d.muted = false; d.bgm = true; d.sel = 'poker'; d.name = '';
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; } } catch { /* 読めなければ最初から */ }
-    if (d.pending) { const g = d[d.pending.game]; if (g) { g.rate -= d.pending.loss; g.lose++; d.notice = `途中で抜けたので負け　${GAMES[d.pending.game][0]} −${d.pending.loss}`; } d.pending = null; }
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; d.today = s.today; d.days = s.days; d.sent = s.sent; } } catch { /* 読めなければ最初から */ }
+    if (d.pending) { const g = d[d.pending.game]; if (g) { g.rate -= d.pending.loss; g.lose++; g.run = 0; d.notice = `途中で抜けたので負け　${GAMES[d.pending.game][0]} −${d.pending.loss}`; } d.pending = null; }
     return d;
   }
   const save = () => { try { const { notice, ...s } = data; localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 保存できなくても遊べる */ } };
@@ -62,14 +62,19 @@
     const g = data[k], b = picks(k); g.bet = Math.min(g.bet, b.length - 1);
     return `<div class="bets row" role="group" aria-label="${k === 'market' ? '倍率' : '賭けるレート'}">${b.map((v, i) => `<button data-a="bet" data-g="${k}" data-i="${i}" class="num ${i === g.bet ? 'on' : ''}" aria-pressed="${i === g.bet}">${v}${k === 'market' ? '<small>倍</small>' : ''}</button>`).join('')}</div>`;
   }
-  function ranking(k) { // 上位30人と、1万位以内なら自分の前後。ボットと本物の人を合わせて並べる
+  function today() { // 今日のお題と、ゲームごとの最高連勝
+    const d = document.createElement('dialog'), best = Object.keys(GAMES).filter(k => data[k].best > 1); d.className = 'help daily';
+    d.innerHTML = `<h2>今日のお題</h2><ol>${Daily.list(data).map(x => `<li class="${x.now === x.need ? 'here' : ''}"><span>${x.text}</span><b class="num">${x.now}/${x.need}</b></li>`).join('')}</ol>${best.length ? `<h2>最高連勝</h2><ol>${best.map(k => `<li><span>${GAMES[k][0]}</span><b class="num">${data[k].best}</b></li>`).join('')}</ol>` : ''}<button>閉じる</button>`;
+    document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
+  }
+  function ranking(k) { // 上位10人と、1万位以内なら自分の前後。ボットと本物の人を合わせて並べる
     const g = data[k], { order } = P.table(k), a = P.above(k, g.rate), bots = (i, j) => [...order.slice(Math.max(0, i), j)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose };
     const sort = l => l.sort((x, y) => y.rate - x.rate || !!y.me - !!x.me), row = (p, n) => `<li class="${p.me ? 'here' : ''}"><b class="num">${n}</b><span>${esc(p.name) || '名無し'}<small>${p.win}勝 ${p.lose}敗</small></span><b class="num">${num(p.rate)}</b></li>`;
     const list = net => {
-      const me = a + N.above(k) + 1, top = sort([...bots(0, 30), ...net.top, ...(me <= 30 ? [self] : [])]).slice(0, 30).map((p, i) => row(p, i + 1)).join('');
-      if (me <= 30) return top; if (me > TOP) return `${top}<li class="gap">…</li>${row(self, '圏外')}`;
+      const me = a + N.above(k) + 1, top = sort([...bots(0, 10), ...net.top, ...(me <= 10 ? [self] : [])]).slice(0, 10).map((p, i) => row(p, i + 1)).join('');
+      if (me <= 10) return top; if (me > TOP) return `${top}<li class="gap">…</li>${row(self, '圏外')}`;
       const up = sort([...bots(a - 3, a), ...net.up]).slice(-3), down = sort([...bots(a, a + 3), ...net.down]).slice(0, 3);
-      return `${top}<li class="gap">…</li>${[...up, self, ...down].map((p, i) => [p, me - up.length + i]).filter(([, n]) => n > 30).map(([p, n]) => row(p, n)).join('')}`;
+      return `${top}<li class="gap">…</li>${[...up, self, ...down].map((p, i) => [p, me - up.length + i]).filter(([, n]) => n > 10).map(([p, n]) => row(p, n)).join('')}`;
     };
     const d = document.createElement('dialog'); d.className = 'help ranks'; d.innerHTML = `<h2>${GAMES[k][0]}</h2><ol>${list({ top: [], up: [], down: [] })}</ol><button>閉じる</button>`; document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
     N.around(k, g.rate).then(net => { if (d.open) d.querySelector('ol').innerHTML = list(net); }).catch(() => {});
@@ -90,22 +95,28 @@
     onGate = false;
     stop(); m = null; app.className = 'home'; BGM.play('home'); FX.kit('home');
     app.innerHTML = `${topBar(1)}${data.notice ? `<p class="down">${data.notice}</p>` : ''}
+      <button class="today" data-a="today" aria-haspopup="dialog"><b>今日のお題</b><span class="dots">${Daily.list(data).map(x => `<i class="${x.now === x.need ? 'on' : ''}"></i>`).join('')}</span>${Daily.days(data) ? `<span class="num">${Daily.days(data)}日連続</span>` : ''}</button>
       <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num">${num(data[k].rate)}</span></button>`).join('')}</div>`;
     data.notice = null; save(); N.push(data);
   }
   function menu() { // 右から出るメニュー。名前・音・ゲームごとの成績（押すと順位）・リセット。閉じるときに保存する
     const d = document.createElement('dialog'); d.className = 'menu'; d.setAttribute('aria-label', 'メニュー');
     const recs = () => Object.keys(GAMES).map(k => `<button class="line" data-k="${k}"><span>${GAMES[k][0]}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><b class="num">${place(k)}</b></button>`).join('');
-    d.innerHTML = `<div class="top"><h2>メニュー</h2><button class="burger x" aria-label="閉じる"><i></i><i></i></button></div><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>効果音</span><i class="sw"></i></button><button class="line" id="bgm" role="switch" aria-checked="${data.bgm}"><span>BGM</span><i class="sw"></i></button><h3>順位</h3><div class="recs">${recs()}</div><h3>ルール</h3><nav>${Object.keys(GAMES).map(k => `<a class="line" href="rules/${k}.html">${GAMES[k][0]}</a>`).join('')}<a class="line" href="about.html">このサイトについて</a></nav><button id="wipe" class="line">レートを全部1000に戻す</button><p class="sub">対戦相手と順位にはボットを含みます</p>`;
+    d.innerHTML = `<div class="top"><h2>メニュー</h2><button class="burger x" aria-label="閉じる"><i></i><i></i></button></div><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>効果音</span><i class="sw"></i></button><button class="line" id="bgm" role="switch" aria-checked="${data.bgm}"><span>BGM</span><i class="sw"></i></button>${N.google ? '<button class="line" id="goo"><span>Googleで引き継ぐ<small>機種変更しても続きから遊べます</small></span></button><p class="sub" id="ask" hidden></p>' : ''}<h3>順位</h3><div class="recs">${recs()}</div><h3>ルール</h3><nav>${Object.keys(GAMES).map(k => `<a class="line" href="rules/${k}.html">${GAMES[k][0]}</a>`).join('')}<a class="line" href="about.html">このサイトについて</a></nav><button id="wipe" class="line">レートを全部1000に戻す</button><p class="sub">対戦相手と順位にはボットを含みます</p>`;
     document.body.append(d); const el = s => d.querySelector(s); let sure = false;
     d.onclick = e => {
       if (e.target === d || e.target.closest('.x')) return d.close(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) { S.tap(); return ranking(b.dataset.k); }
       if (b.id === 'snd') { data.muted = !data.muted; FX.mute(data.muted); save(); S.tap(); b.setAttribute('aria-checked', !data.muted); }
       if (b.id === 'bgm') { data.bgm = !data.bgm; BGM.on(data.bgm); save(); S.tap(); b.setAttribute('aria-checked', data.bgm); }
-      if (b.id === 'wipe') { if (!sure) { sure = true; b.textContent = 'もう一度押すと、レートと成績が消えます'; return; } for (const k in GAMES) Object.assign(data[k], { rate: 1000, win: 0, lose: 0 }); save(); d.close(); }
+      if (b.id === 'goo') {
+        const say = x => { b.firstChild.firstChild.textContent = x; }, box = el('#ask'); if (b.dataset.busy) return; b.dataset.busy = 1; data.name = el('#name').value.trim().slice(0, 8);
+        N.google(() => new Promise(ok => { box.hidden = false; box.innerHTML = 'このGoogleには別の記録があります。切り替えると、この端末のレートは消えます。<button data-y="1">切り替える</button><button data-y="">やめる</button>'; box.onclick = z => { const y = z.target.closest('button'); if (y) { z.stopPropagation(); box.hidden = true; ok(!!y.dataset.y); } }; d.addEventListener('close', () => ok(false), { once: true }); }))
+          .then(x => { if (x === 'ok') { el('#name').value = data.name; save(); el('.recs').innerHTML = recs(); say('Googleとつながっています'); } else delete b.dataset.busy; }, () => { delete b.dataset.busy; say('つながりませんでした。もう一度押す'); });
+      }
+      if (b.id === 'wipe') { if (!sure) { sure = true; b.textContent = 'もう一度押すと、レートと成績が消えます'; return; } for (const k in GAMES) Object.assign(data[k], { rate: 1000, win: 0, lose: 0, run: 0, best: 0 }); save(); d.close(); }
     };
     el('#name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); };
-    d.onclose = () => { data.name = el('#name').value.trim().slice(0, 8); save(); d.remove(); if (onGate) gate(); else home(); }; d.showModal(); el('.x').focus({ focusVisible: false });
+    d.onclose = () => { data.name = el('#name').value.trim().slice(0, 8); save(); d.remove(); if (onGate) gate(); else home(); }; d.showModal(); el('.x').focus({ focusVisible: false }); if (N.google) N.linked().then(y => { if (y && d.open) { el('#goo').dataset.busy = 1; el('#goo span').firstChild.textContent = 'Googleとつながっています'; } }).catch(() => {});
     Promise.all(Object.keys(GAMES).map(k => N.count(k, data[k].rate))).then(() => { if (d.open) el('.recs').innerHTML = recs(); }).catch(() => {});
   }
   let lastFoe = -1;
@@ -127,11 +138,12 @@
   function finish(units, title, note) {
     stop(); const g = data[m.game], before = g.rate, game = m.game, own = paid();
     g.rate += Math.round(units * m.stake);
-    if (units > 0) g.win++; if (units < 0) g.lose++;
+    if (units > 0) g.win++; if (units < 0) g.lose++; const news = Daily.record(data, game, units);
     const d = g.rate - before; data.pending = null; save(); N.push(data); m = null; BGM.play(null); later(700, () => BGM.play('home'));
     const won = own && d > 0, shown = won ? own + d : d; // 勝ち：自分の賭け＋相手の賭け
     const e = document.createElement('section'); e.className = 'sheet ' + (d > 0 ? 'won' : d < 0 ? 'lost' : 'even');
-    e.innerHTML = `<h1>${title}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : ''}<div class="note2">${note}</div><p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${picker(game)}<div class="row"><button data-a="home">戻る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
+    last = { name: GAMES[game][0], d, rate: g.rate, place: place(game) === '圏外' ? '' : place(game), run: d > 0 ? g.run : 0 };
+    e.innerHTML = `<h1>${title}${d > 0 && g.run > 1 ? `　${g.run}連勝` : ''}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : ''}<div class="note2">${note}</div>${news.map(x => `<p class="clear">お題クリア　${x}</p>`).join('')}<p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${picker(game)}<div class="row"><button data-a="home">戻る</button><button data-a="share">送る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
     app.append(e); live.textContent = `${title}。レート${num(g.rate)}`; e.querySelector('.again').focus({ preventScroll: true });
     const t0 = performance.now(), el = e.querySelector('.delta'), up = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 500); el.textContent = sign(shown * k); if (k === 1) { clearInterval(up); FX.pop(el, 1.2); } }, 30);
     if (d > 0) { S.win(); FX.buzz([30, 40, 60]); } else if (d < 0) { S.lose(); FX.buzz(120); }
@@ -348,7 +360,7 @@
 
   // ---- 友達と遊ぶ（レートなし）。部屋と札の進行は friend.js ----
   const frGameName = () => Friend.room ? Friend.room.rule.g : 'daifugo';
-  const frBar = (help = 'ルール') => `<div class="bar"><span class="sub">レートなし</span>${help ? `<button class="text" data-a="help">${help}</button>` : ''}<button class="text" data-a="leave">抜ける</button></div>`;
+  const frBar = (help = 'ルール') => `<div class="bar"><button class="text" data-a="stamps" ${Friend.room && Friend.room.say ? '' : 'hidden'} aria-expanded="false">スタンプ</button><span class="sub" ${Friend.room && Friend.room.say ? 'hidden' : ''}>レートなし</span>${help ? `<button class="text" data-a="help">${help}</button>` : ''}<button class="text" data-a="leave">抜ける</button></div>`;
   const frLink = () => `${location.origin}${location.pathname}#room-${Friend.room.code}`;
   async function frOpen(code) { // code がなければ部屋を作る
     stop(); scrollTo(0, 0); const me = m = { game: 'daifugo', friend: {}, lobby: true }; app.className = 'play'; BGM.play('home'); app.innerHTML = '<p class="wait">つないでいます</p>'; const name = data.name || '名無し';
@@ -372,8 +384,16 @@
     if ($('.set span')) $('.set span').innerHTML = [...D.RULES.filter(([k]) => R.rule[k]).map(x => x[1]), `ジョーカー${R.rule.joker}枚`].map(x => `<i>${x}</i>`).join(' ');
     app.querySelectorAll('.yn button').forEach(b => { const on = R.rule[b.dataset.k] === +b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.disabled = !R.mine; });
   }
+  function frStamps(b) { // 押すと6つの言葉が開く。もう一度押すと閉じる
+    const old = $('.stamps'); b.setAttribute('aria-expanded', !old); if (old) return old.remove(); const p = document.createElement('div'); p.className = 'stamps'; p.setAttribute('role', 'group'); p.setAttribute('aria-label', 'スタンプ');
+    p.innerHTML = Friend.WORDS.map((x, i) => `<button data-i="${i}">${x}</button>`).join(''); p.onclick = e => { const x = e.target.closest('button'); if (!x) return; e.stopPropagation(); S.tap(); Friend.say(+x.dataset.i); p.remove(); b.setAttribute('aria-expanded', false); }; b.closest('.bar').after(p); p.querySelector('button').focus({ focusVisible: false });
+  }
+  function frSaid({ name, i, me }) { // 誰かがスタンプを送った。上に重ねて2秒ほど出す
+    let box = document.querySelector('.said'); if (!box) { box = document.createElement('div'); box.className = 'said'; box.setAttribute('role', 'status'); document.body.append(box); } const p = document.createElement('p'); p.className = me ? 'mine' : ''; p.innerHTML = `<small>${esc(String(name))}</small>${Friend.WORDS[i]}`;
+    box.append(p); while (box.children.length > 3) box.firstChild.remove(); if (!me) FX.buzz(20); setTimeout(() => { p.remove(); if (!box.children.length) box.remove(); }, 2200);
+  }
   function frRoom() { // 誰がいるか、つながっているかを画面に出す
-    const R = Friend.room; if (!R || !m || !m.friend) return; const hostOn = R.guests[R.host] && R.guests[R.host].on, lost = R.online === false ? '電波が切れています' : hostOn === false ? '部屋を作った人を待っています' : '';
+    const R = Friend.room; if (!R || !m || !m.friend) return; if ($('[data-a=stamps]')) { $('[data-a=stamps]').hidden = !R.say; $('.bar > .sub').hidden = R.say; } const hostOn = R.guests[R.host] && R.guests[R.host].on, lost = R.online === false ? '電波が切れています' : hostOn === false ? '部屋を作った人を待っています' : '';
     if (m.lobby && $('.seats')) {
       const l = Friend.people().filter(p => p.on).slice(0, 4), many = R.rule.g === 'poker' && l.length > 2, go = $('[data-a=frstart]'); if (go) { off(go, many); go.textContent = many ? 'ポーカーは2人まで' : '始める'; }
       $('.seats').innerHTML = Array.from({ length: Math.max(l.length, Friend.seats(R.rule.g)) }, (_, i) => i).map(i => l[i] ? `<li><b>${esc(String(l[i].name))}</b><span>${l[i].u === R.uid ? '自分' : ''}</span></li>` : '<li class="none">空き<span>ボットが入ります</span></li>').join('');
@@ -399,7 +419,7 @@
     e.innerHTML = `<h1>${title}</h1><div class="note2 big">${note}</div><div class="row"><button data-a="lobby">部屋に戻る</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay > 0) S.win(); else if (pay < 0) S.lose();
   }
   Friend.on((type, x) => {
-    if (type === 'closed') return m && m.friend && frOut('部屋が終わりました'); if (type === 'game') return frGame(x); if (type === 'room') return frRoom(); if (type === 'rule') return frRule();
+    if (type === 'closed') return m && m.friend && frOut('部屋が終わりました'); if (type === 'game') return frGame(x); if (type === 'say') return m && m.friend && frSaid(x); if (type === 'room') return frRoom(); if (type === 'rule') return frRule();
     if (type !== 'log' || !m || !m.friend || !m.waiting || !Friend.log(m.friend.k, m.friend.n)) return;
     clearInterval(limit); if (m.game === 'poker') { acts(''); pokerNet(); } else if (m.game === 'blackjack') bjNet(); else { if (m.mine) { m.mine = false; acts(''); } frNext(); }
   });
@@ -537,6 +557,7 @@
     else if (a === 'frstart') { if (b.dataset.busy) return; b.dataset.busy = 1; Friend.start([0, 1, 2].map(() => P.names()[Math.floor(Math.random() * P.N)])).catch(() => { delete b.dataset.busy; }); }
     else if (a === 'leave') { if (Friend.room && Friend.room.mine && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '部屋を終わる'; b.classList.add('sure'); return; } Friend.leave(); frOut(); }
     else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = '招待URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキドキバトル', text: '大富豪しよう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
+    else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
     else if (a === 'pick') choose(b.dataset.g); else if (a === 'rank') ranking(b.dataset.g);
     else if (a === 'bet') { data[b.dataset.g].bet = +b.dataset.i; save(); const c = b.closest('.bets'); c.querySelectorAll('[data-a="bet"]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }
     else if (!m) return; else if (a === 'help') help();
@@ -547,6 +568,7 @@
     else if (a === 'pass') { if (!m.over && m.turn === 'me' && m.held >= E.bomb.MIN) pass(); } else if (a === 'pos') position(+b.dataset.v); else if (a === 'cash' && !m.over && m.wait <= 0) marketEnd('確定', m.pl >= 0 ? 'up' : 'down');
   });
   addEventListener('keydown', e => { if (!m || e.repeat) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
+  N.onPull(quiet => { save(); if (!quiet && !m && !document.querySelector('dialog') && !$('.sheet')) { if (onGate) gate(); else home(); } });
   gate();
   const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !(Friend.room && Friend.room.code === c[1])) { Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room();
   const want = location.hash.slice(1); if (GAMES[want]) { history.replaceState(null, '', location.pathname + location.search); home(); choose(want); } // ルールのページの「遊ぶ」から来たとき
