@@ -14,11 +14,11 @@
     return d;
   }
   const save = () => { try { const { notice, ...s } = data; localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 保存できなくても遊べる */ } };
-  // 賭けは持ちレートの約3・5・10%。少ないときやマイナスのときは 10・20・30
-  const bets = rate => [.03, .05, .1].map((p, i) => Math.max(10 * (i + 1), Math.floor(rate * p / 10) * 10));
+  // 賭けは持ちレートの約3・5・10%。途中で賭けが増えない大富豪とブラックジャックは、約5・10・20%。少ないときやマイナスのときは 10・20・30（20・40・60）
+  const BIG = ['daifugo', 'blackjack'], bets = (rate, big) => (big ? [.05, .1, .2] : [.03, .05, .1]).map((p, i) => Math.max((big ? 20 : 10) * (i + 1), Math.floor(rate * p / 10) * 10));
   const num = n => n < 0 ? '−' + -n : String(n);
   // 選択画面の3つのボタン。相場だけは賭け額ではなく倍率
-  const picks = k => k === 'market' ? E.market.LEVS : bets(data[k].rate);
+  const picks = k => k === 'market' ? E.market.LEVS : bets(data[k].rate, BIG.includes(k));
   const esc = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), myName = () => esc(data.name) || 'あなた';
   const late = () => m && m.friend && m.friend.k && Friend.log(m.friend.k, m.friend.n + 2); // 友達戦で、届いている手が2つ以上たまっている
   const later = (ms, f) => { const id = m; setTimeout(() => { if (m === id) f(); }, late() ? ms * .05 : ms); }; // たまっていたら早送りで追いつく
@@ -174,10 +174,10 @@
     g.rate += Math.round(units * m.stake);
     if (units > 0) g.win++; if (units < 0) g.lose++; const news = Daily.record(data, game, units);
     const d = g.rate - before; data.pending = null; save(); N.push(data); m = null; BGM.play(null); const tune = d > 0 ? victory() : 0; later(tune || 700, () => BGM.play('home')); // 勝利曲が終わってから、選択画面の曲へ
-    const won = own && d > 0, shown = won ? own + d : d; // 勝ち：自分の賭け＋相手の賭け
+    const four = game === 'daifugo', won = own && d > 0 && !four, shown = won ? own + d : d; // 勝ち：自分の賭け＋相手の賭け。大富豪は順位で分けるので、どの順位でも実際の増減を出し、内訳を添える
     const e = document.createElement('section'); e.className = 'sheet ' + (d > 0 ? 'won' : d < 0 ? 'lost' : 'even');
     last = { name: GAMES[game][0], d, rate: g.rate, place: place(game) === '圏外' ? '' : place(game), run: d > 0 ? g.run : 0 };
-    e.innerHTML = `<h1>${title}${d > 0 && g.run > 1 ? `　${g.run}連勝` : ''}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : ''}<div class="note2">${note}</div>${news.map(x => `<p class="clear">お題クリア　${x}</p>`).join('')}<p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${picker(game)}<div class="row"><button data-a="home">戻る</button><button data-a="share">送る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
+    e.innerHTML = `<h1>${title}${d > 0 && g.run > 1 ? `　${g.run}連勝` : ''}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : four ? `<p class="sub num">賭け ${own} → 受け取り ${own + d}</p>` : ''}<div class="note2">${note}</div>${news.map(x => `<p class="clear">お題クリア　${x}</p>`).join('')}<p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${picker(game)}<div class="row"><button data-a="home">戻る</button><button data-a="share">送る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
     app.append(e); live.textContent = `${title}。レート${num(g.rate)}`; e.querySelector('.again').focus({ preventScroll: true });
     const t0 = performance.now(), el = e.querySelector('.delta'), up = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 500); el.textContent = sign(shown * k); if (k === 1) { clearInterval(up); FX.pop(el, 1.2); } }, 30);
     if (d > 0) { FX.buzz([30, 40, 60]); } else if (d < 0) { S.lose(); FX.buzz(120); }
