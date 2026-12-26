@@ -1,7 +1,7 @@
 // 結果を1枚の画像にして送る。スマホは共有画面、パソコンは画像と文を出す
 const Share = (function () {
   'use strict';
-  const HOME = 'https://sumeshi-jp.github.io/rate-battle/', JP = '"Hiragino Sans", "Noto Sans JP", sans-serif', NUM = '"DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
+  const HOME = 'https://sumeshi-jp.github.io/dokibato/', JP = '"Hiragino Sans", "Noto Sans JP", sans-serif', NUM = '"DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
   const logo = new Image(); logo.src = 'logo.svg';
   const num = n => n < 0 ? '−' + -n : String(n), sign = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
   const text = x => `ドキバトの${x.name}で${sign(x.d)}。レート${num(x.rate)}${x.place ? `、${x.place}` : ''}${x.run > 1 ? `、${x.run}連勝中` : ''}`;

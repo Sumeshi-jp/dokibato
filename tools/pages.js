@@ -1,6 +1,6 @@
 // ルールとサイト紹介のページ、sitemap.xml を作る。使い方：node tools/pages.js
 const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'), E = require('../engine.js');
-const URL = 'https://sumeshi-jp.github.io/rate-battle/', GAMES = { poker: 'ポーカー', daifugo: '大富豪', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場' };
+const URL = 'https://sumeshi-jp.github.io/dokibato/', GAMES = { poker: 'ポーカー', daifugo: '大富豪', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場' };
 const card = s => { const x = s.startsWith('-'), v = x ? s.slice(1) : s, u = { s: '♠', h: '♥', d: '♦', c: '♣' }[v.slice(-1)]; return `<span class="c${'♥♦'.includes(u) ? ' r' : ''}${x ? ' x' : ''}">${v.slice(0, -1)}<br>${u}</span>`; }, cards = s => `<span class="cs">${s.split(' ').map(card).join('')}</span>`;
 const table = (head, rows) => `<table><thead><tr>${head.map((h, i) => `<th scope="col"${i && i === head.length - 1 ? ' class="n"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => i ? `<td${i === r.length - 1 ? ' class="n"' : ''}>${c}</td>` : `<th scope="row">${c}</th>`).join('')}</tr>`).join('')}</tbody></table>`;
 const list = (tag, a) => `<${tag}>${a.map(x => `<li>${x}</li>`).join('')}</${tag}>`, bet = '<p>賭ける数は、持っているレートの約3%・5%・10%から選びます。レートが少ないときは10・20・30です。</p>', betBig = '<p>賭ける数は、持っているレートの約5%・10%・20%から選びます。レートが少ないときは20・40・60です。</p>';
