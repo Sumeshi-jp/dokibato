@@ -15,6 +15,8 @@
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; } .rows p { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 12px; font-size: 15px; } .rows small { color: var(--sub); font-size: 13px; } .rows i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--lime); min-width: 1px; } .rows .bg { height: 10px; background: var(--card); border-radius: 0 4px 4px 0; }
 .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; } .days li { display: grid; grid-template-rows: 20px 140px 22px; text-align: center; font-size: 12px; color: var(--sub); } .days b { color: var(--text); font-weight: 600; } .days div { display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); } .days i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--lime); }
 .devs { list-style: none; margin: 0; padding: 0 0 0 16px; border-radius: 14px; background: var(--card); } .devs li:last-child .cell { border: 0; } .devs span { font-size: 15px; } .devs small { display: block; margin-top: 2px; font-size: 13px; color: var(--sub); }
+.big1 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 16px; } .big1 b { font: 700 64px/1 var(--num); } .big1 span { font-size: 15px; color: var(--sub); }
+.back { width: 100%; border-collapse: collapse; font-size: 15px; } .back th, .back td { padding: 10px 0; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; } .back th:first-child { text-align: left; } .back thead th { font-size: 13px; color: var(--sub); }
 .dash .sub { margin: 0; font-size: 13px; line-height: 1.6; }
 .key { max-width: 360px; width: 100%; margin: 8vh auto 0; display: grid; gap: 14px; } .key label { display: grid; gap: 6px; font-size: 14px; color: var(--sub); } .key input { width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--soft); color: var(--text); font: 17px/1.2 var(--font); } .key button { min-height: 52px; margin-top: 4px; } .key p { margin: 0; min-height: 20px; font-size: 14px; color: var(--coral); text-align: center; }
 </style>
@@ -28,12 +30,18 @@
 </main>
 <script src="engine.js"></script>
 <script src="net.js"></script>
+<script src="visit.js"></script>
 <script>
   const DAY = 864e5, NAME = { poker: 'ポーカー', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場', daifugo: '大富豪' }, G = RateEngine.people.GAMES, $ = s => document.querySelector(s), n = v => v.toLocaleString('ja-JP');
   const row = (name, v, max, note) => `<li><p><span>${name}</span><span><b class="num">${n(v)}</b> <small>${note}</small></span></p><div class="bg"><i style="width:${max ? v / max * 100 : 0}%"></i></div></li>`, pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '−';
   // 自分の端末と動作テストは数えない。このページを開いた端末は運営のものとみなす。選んだ内容はこのブラウザに残る
   const OWN = 'rate-battle-own', TEST = Date.UTC(2026, 11, 26, 15), total = p => p.games.reduce((a, g) => a + g.n, 0), test = p => p.at < TEST && !p.named && !total(p); let got = null;
   const own = () => { try { return JSON.parse(localStorage.getItem(OWN)) || {}; } catch { return {}; } }, skip = (p, o = own()) => p.id in o ? o[p.id] : p.id === got.me;
+  function again(visits, o) { // 翌日も来た人の割合。初めて来た日ごとの内訳も出す
+    const box = h => `<section style="margin-top:28px"><h2>翌日も来た人</h2>${h}</section>`; if (!visits) return box('<p class="sub">まだ読めません。Firebase に firestore.rules を反映すると出ます</p>');
+    const r = Visit.rate(visits.filter(v => !skip(v, o)), Visit.day()), rows = r.days.filter(x => x.n).reverse(), date = d => { const t = new Date(d * DAY); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}`; };
+    return box(`<p class="big1"><b>${r.pct === null ? '−' : r.pct + '%'}</b><span>${r.n ? `初めて来た${n(r.n)}人のうち${n(r.back)}人` : 'まだ結果が出た人がいません'}</span></p>${rows.length ? `<table class="back"><thead><tr><th scope="col">初めて来た日</th><th scope="col">人数</th><th scope="col">翌日も来た</th><th scope="col">割合</th></tr></thead><tbody>${rows.map(x => `<tr><th scope="row">${date(x.d)}</th><td class="num">${n(x.n)}</td><td class="num">${n(x.back)}</td><td class="num">${x.open ? '途中' : pct(x.back, x.n)}</td></tr>`).join('')}</tbody></table>` : ''}<p class="sub" style="margin-top:12px">ゲームを開いた日で数えます（日本時間）。記録を始める前から遊んでいた端末は入りません。翌日が終わるまでは「途中」です。${r.n && r.n < 20 ? '人数が少ないうちは、1人で割合が大きく動きます。' : ''}</p>`);
+  }
   function draw(data) {
     got = data; const real = data.list.filter(p => !test(p)), o = own(), list = real.filter(p => !skip(p, o)), all = data.all - (data.list.length - list.length);
     const start = new Date().setHours(0, 0, 0, 0), since = d => list.filter(p => p.at >= start - d * DAY).length, named = list.filter(p => p.named).length, played = list.filter(p => total(p)), deep = list.filter(p => total(p) >= 10).length, battles = list.reduce((a, p) => a + total(p), 0);
@@ -42,12 +50,13 @@
     $('#out').innerHTML = `<div class="stats">${[['1回以上遊んだ人', played.length], ['今日開いた人', since(0)], ['7日以内に開いた人', since(6)], ['レートモードの対戦', battles]].map(([k, v]) => `<p><span>${k}</span><b>${n(v)}</b></p>`).join('')}</div>
       <div class="two" style="margin-top:28px"><section><h2>どこまで進んだか</h2><ol class="rows">${row('開いた', base, base, pct(base, base))}${row('ニックネームを決めた', named, base, pct(named, base))}${row('レートモードで1回以上遊んだ', played.length, base, pct(played.length, base))}${row('10回以上遊んだ', deep, base, pct(deep, base))}</ol></section>
       <section><h2>ゲームごとの対戦数</h2><ol class="rows">${games.map(g => row(g.name, g.n, top, `回・${g.who}人`)).join('')}</ol></section></div>
+      ${again(data.visits, o)}
       <section style="margin-top:28px"><h2>最後に開いた日（14日間）</h2><ol class="days">${days.map(x => `<li title="${x.full}：${x.v}人" aria-label="${x.full} ${x.v}人"><b class="num">${x.v || ''}</b><div><i style="height:${x.v / high * 100}%"></i></div><span>${x.d}</span></li>`).join('')}</ol></section>
       <section style="margin-top:28px"><h2>数える端末</h2><ul class="devs">${real.slice(0, 30).map(p => `<li><button class="cell" role="switch" aria-checked="${!skip(p, o)}" data-id="${p.id}"><span>${p.id === data.me ? 'この端末' : `対戦${n(total(p))}回・名前${p.named ? 'あり' : 'なし'}`}<small>最後に開いた ${new Date(p.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${p.id === data.me ? `・対戦${n(total(p))}回` : ''}</small></span><i class="sw"></i></button></li>`).join('')}</ul></section>
       <p class="sub" style="margin-top:20px">自分の端末はオフにすると、上の数字から外れます。26日までの動作テスト${data.list.length - real.length}件は外してあります。スマホやパソコンごとに1人と数えます。遊びモード・友達の部屋・引き分けは対戦数に入りません。${all > base ? `内訳は、最近開いた${n(base)}人分です。` : ''}</p>`;
   }
   $('#out').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const o = own(); o[b.dataset.id] = b.getAttribute('aria-checked') === 'true'; localStorage.setItem(OWN, JSON.stringify(o)); draw(got); $(`[data-id="${b.dataset.id}"]`).focus({ preventScroll: true }); };
-  async function load() { $('#again').disabled = true; try { draw(await RateNet.everyone()); } catch { $('#out').innerHTML = '<p class="sub" role="status">読み込めませんでした。少し待って「更新」を押してください</p>'; } $('#again').disabled = false; }
+  async function load() { $('#again').disabled = true; try { const [a, visits] = await Promise.all([RateNet.everyone(), RateNet.visits()]); draw({ ...a, visits }); } catch { $('#out').innerHTML = '<p class="sub" role="status">読み込めませんでした。少し待って「更新」を押してください</p>'; } $('#again').disabled = false; }
   // のぞき見よけの鍵。数字のもとは順位表と同じ場所にあるので、本当に隠したい数字はここに足さない
   const SALT = '0ef8b00439a71a2143999f1093d18ca9', HASH = 'f6e8d5fd94ea13817dfe5a21b71c5de7eb3d8dc0595c78265edd2294f9572430', KEEP = 'rate-battle-ops', hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
   async function match(id, word) {

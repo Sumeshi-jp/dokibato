@@ -41,10 +41,15 @@ const RateNet = (function () {
     const [top, up, down] = await Promise.all([get(orderBy(game, 'desc'), limit(11)), get(where(game, '>', rate), orderBy(game), limit(4)), get(where(game, '<=', rate), orderBy(game, 'desc'), limit(4))]);
     await count(game, rate); return (cache[key] = { at: Date.now(), v: { top, up, down } }).v;
   }
+  // 来た日の記録（visit.js）。レートとは別の場所に置くので、失敗してもレートの保存には影響しない
+  async function visit(v) { if (!use) throw new Error('off'); const c = await connect(); await c.f.setDoc(c.f.doc(c.db, 'visits', c.uid), { ...v, at: c.f.serverTimestamp() }); }
+  async function visits() { // 決まりが反映される前は読めないので null
+    try { const c = await connect(), { query, collection, orderBy, limit, getDocs } = c.f; return (await getDocs(query(collection(c.db, 'visits'), orderBy('first', 'desc'), limit(1000)))).docs.map(d => { const x = d.data(); return { id: d.id, first: int(x.first), seen: int(x.seen), old: !!x.old }; }); } catch { return null; }
+  }
   // 運営ダッシュボード（people.html）用。名前は「決めたかどうか」だけを返す。読み取り回数を抑えるため、最近開いた1000人まで
   async function everyone() {
     const c = await connect(), { query, orderBy, limit, getDocs, getCount } = c.f, [all, docs] = await Promise.all([getCount(c.all), getDocs(query(c.all, orderBy('at', 'desc'), limit(1000)))]);
     return { me: c.uid, all: all.data().count, list: docs.docs.map(d => { const x = d.data(), rec = Array.isArray(x.rec) ? x.rec.map(int) : []; return { id: d.id, named: !!x.name, at: x.at && x.at.toMillis ? x.at.toMillis() : 0, games: GAMES.map((g, i) => ({ n: (rec[i * 2] || 0) + (rec[i * 2 + 1] || 0), rate: int(x[g]) })) }; }) };
   }
-  return { account, push, count, around, everyone, above: game => above[game] || 0 };
+  return { account, visit, visits, push, count, around, everyone, above: game => above[game] || 0 };
 })();
