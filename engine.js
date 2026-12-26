@@ -151,8 +151,54 @@
   };
 
   // ---- ボット5万体。種が決まった乱数から作るので、どの端末でも同じ顔ぶれになり、保存もいらない ----
+  // ---- 6. 大富豪（4人。革命・8切り・ジョーカー1枚。階段・しばり・カード交換はなし） ----
+  const daifugo = {
+    JOKER: 52, PAY: [1, .5, -.5, -1], NAMES: ['大富豪', '富豪', '貧民', '大貧民'],
+    str: c => c === 52 ? 13 : ((c >> 2) + 12) % 13, // 強さ。3が0、2が12、ジョーカーは13
+    // 出せる組か。同じ数字だけ。ジョーカーはどの数字にもなる。だめなら null
+    kind(cards) { if (!cards.length) return null; const v = [...new Set(cards.map(this.str))].filter(x => x < 13); return v.length > 1 ? null : { n: cards.length, v: v.length ? v[0] : 13 }; },
+    beats(cards, field, rev) { const k = this.kind(cards); if (!k) return false; if (!field) return true; if (k.n !== field.n || field.v === 13) return false; return k.v === 13 || (rev ? k.v < field.v : k.v > field.v); },
+    // 今出せる組をすべて（同じ数字のマーク違いは1つにまとめる）
+    moves(hand, field, rev) {
+      const by = new Map(), j = hand.includes(52), out = []; for (const c of hand) if (c !== 52) { const v = this.str(c); by.has(v) ? by.get(v).push(c) : by.set(v, [c]); }
+      for (const g of by.values()) for (let n = field ? field.n : 1; n <= (field ? field.n : g.length + j); n++) { if (n <= g.length) out.push(g.slice(0, n)); if (j && n > 1 && n - 1 <= g.length) out.push([...g.slice(0, n - 1), 52]); }
+      if (j && (!field || field.n === 1)) out.push([52]); return out.filter(x => this.beats(x, field, rev));
+    },
+    start(r) {
+      const d = Array.from({ length: 53 }, (_, i) => i); for (let i = 52; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [d[i], d[k]] = [d[k], d[i]]; }
+      const hands = [[], [], [], []], from = Math.floor(r() * 4); d.forEach((c, i) => hands[(i + from) % 4].push(c)); for (const h of hands) h.sort((a, b) => this.str(a) - this.str(b) || a - b);
+      return { hands, field: null, cards: [], owner: -1, turn: Math.floor(r() * 4), rev: false, passed: [false, false, false, false], out: [], over: false };
+    },
+    // 今の番の人が出す（null はパス）。何が起きたかを返す
+    apply(g, cards) {
+      const s = g.turn, ev = { seat: s, cards, rev: false, eight: false, clear: false, done: false }, next = i => { do i = (i + 1) % 4; while (!g.hands[i].length); return i; };
+      if (cards) {
+        g.field = this.kind(cards); g.cards = cards; g.owner = s; g.hands[s] = g.hands[s].filter(c => !cards.includes(c));
+        if (cards.length >= 4) { g.rev = !g.rev; ev.rev = true; } ev.eight = g.field.v === 5;
+        if (!g.hands[s].length) { g.out.push(s); ev.done = true; }
+        if (g.out.length === 3) { g.out.push(g.hands.findIndex(h => h.length)); g.over = true; return ev; }
+      } else g.passed[s] = true;
+      let to = -1; if (!ev.eight) for (let k = 1; k <= 4; k++) { const i = (s + k) % 4; if (i === g.owner) break; if (g.hands[i].length && !g.passed[i]) { to = i; break; } }
+      if (to < 0) { ev.clear = true; g.field = null; g.cards = []; g.passed = [false, false, false, false]; to = g.hands[g.owner].length ? g.owner : next(g.owner); }
+      g.turn = to; return ev;
+    },
+    // 手札の良さ。残りの組が少なく、強い組が多いほど高い
+    worth(hand, rev) { const by = {}; for (const c of hand) { const v = this.str(c); by[v] = (by[v] || 0) + 1; } let s = 0; for (const v in by) { const x = +v === 13 ? 1 : (rev ? 12 - v : +v) / 12; s -= 1 - .9 * Math.max(x ** 3, +v === 5 ? .75 : 0); } return s; },
+    choose(r, g, sk = 1) {
+      const s = g.turn, hand = g.hands[s], list = this.moves(hand, g.field, g.rev); if (!list.length) return null;
+      if (r() > .5 + .5 * sk) return g.field && r() < .3 ? null : list[Math.floor(r() * list.length)]; // 弱い相手は、ときどき適当に出す
+      const now = this.worth(hand, g.rev), foes = g.hands.filter((h, i) => i !== s && h.length).map(h => h.length), near = Math.min(...foes); let best = null, top = -9;
+      for (const c of list) {
+        const rest = hand.filter(x => !c.includes(x)); if (!rest.length) return c;
+        const rev = c.length >= 4 ? !g.rev : g.rev, k = this.kind(c), x = k.v === 13 ? 1 : (g.rev ? 12 - k.v : k.v) / 12, groups = new Set(rest.map(this.str)).size;
+        let v = this.worth(rest, rev) - now + .04 * c.length; if (groups === 1 && (x > .9 || k.v === 5)) v += 2; // 次で上がれるなら、強い札で場を取る
+        if (!g.field && near <= 2 && c.length <= near && x < .7) v -= .5; if (v > top) { top = v; best = c; }
+      }
+      return g.field && top < (near <= 3 || hand.length <= 5 ? .02 : .22) ? null : best;
+    }
+  };
   const people = {
-    N: 50000, GAMES: ['poker', 'blackjack', 'hilo', 'bomb', 'market'], cache: {},
+    N: 50000, GAMES: ['poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo'], cache: {},
     day: () => Math.floor(Date.now() / 864e5),
     names() {
       if (this.list) return this.list; const r = rng(20261226), pick = a => a[Math.floor(r() * a.length)], seen = new Set(), out = [];
@@ -182,6 +228,6 @@
     }
   };
 
-  root.RateEngine = { skill, rng, clamp, poker, bomb, market, blackjack, hilo, people };
+  root.RateEngine = { skill, rng, clamp, poker, bomb, market, blackjack, hilo, daifugo, people };
   if (typeof module !== 'undefined') module.exports = root.RateEngine;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -3,7 +3,7 @@
   'use strict';
   const E = RateEngine, { S } = FX, app = document.getElementById('app'), live = document.getElementById('live');
   const $ = s => app.querySelector(s), KEY = 'rate-battle-v1', clamp = E.clamp;
-  const GAMES = { poker: ['ポーカー'], blackjack: ['ブラックジャック'], hilo: ['ハイ＆ロー'], bomb: ['爆弾チキン'], market: ['ひとり相場'] };
+  const GAMES = { poker: ['ポーカー'], daifugo: ['大富豪'], blackjack: ['ブラックジャック'], hilo: ['ハイ＆ロー'], bomb: ['爆弾チキン'], market: ['ひとり相場'] };
   const P = E.people, N = RateNet, TOP = 10000; // 順位が出るのは1万位以内
   let data = load(), m = null, r = null, clock = null, limit = null; FX.mute(data.muted); BGM.on(data.bgm);
 
@@ -24,7 +24,7 @@
   const sign = n => { n = Math.round(n); return (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n); };
   const stop = () => { clearInterval(clock); clock = null; clearInterval(limit); };
   // 選ぶ番の制限時間（秒）。残り5秒で色と音が変わり、0になったら代わりに選ぶ
-  const LIMIT = { poker: 25, blackjack: 20, hilo: 20 };
+  const LIMIT = { poker: 25, daifugo: 25, blackjack: 20, hilo: 20 };
   function timed(f) {
     clearInterval(limit); const sec = LIMIT[m.game], end = Date.now() + sec * 1000, e = document.createElement('i'); e.className = 'time'; e.innerHTML = '<i></i>'; $('#acts').append(e); let last = 6;
     limit = setInterval(() => {
@@ -37,6 +37,7 @@
     let h = 0; if (!m) return;
     if (m.game === 'poker') h = Math.max(m.put.me, m.put.bot) >= 3 ? 1 : 0;
     if (m.game === 'blackjack') h = E.blackjack.total([...m.field, ...m.mine]).n >= 17 ? 1 : 0;
+    if (m.game === 'daifugo') h = m.g.hands[0].length <= 2 || m.g.hands.some(x => x.length === 1) ? 2 : m.g.hands.some(x => x.length <= 4) ? 1 : 0;
     if (m.game === 'hilo') h = m.val >= 8 ? 2 : m.val >= 3 ? 1 : 0;
     if (m.game === 'bomb') h = m.t >= 11 ? 2 : m.t >= 6 || Math.max(m.me, m.bot) >= 7 ? 1 : 0;
     if (m.game === 'market') h = m.t >= 50 ? 2 : m.pl <= -25 ? 1 : 0;
@@ -50,6 +51,7 @@
   const ART = {
     poker: pic(paint(14, 62, -20, 'Q', '♥', 1) + paint(56, 42, -3, 'K', '♠') + paint(104, 40, 15, 'A', '♦', 1), '8 30 172 134'),
     blackjack: pic(paint(28, 52, -12, 'J', '♣') + paint(88, 38, 9, 'A', '♥', 1), '22 32 144 124'),
+    daifugo: pic(paint(20, 74, -16, '2', '♠') + paint(66, 58, -2, '2', '♥', 1) + paint(114, 62, 13, '2', '♣') + '<path d="M62 48V8l22 18L103 0l19 26 22-18v40z" fill="#0d0d0f"/>', '14 -4 180 192'),
     hilo: pic(paint(22, 48, -8, '7', '♠') + paint(92, 48, 8, '?', '') + '<g fill="#0d0d0f"><path d="M60 34l14-22 14 22z"/><path d="M92 12l14 22 14-22z"/></g>', '18 8 152 156'),
     bomb: `<div class="pic">${FX.bomb}</div>`,
     market: pic([[8, 104, 22, 1], [32, 88, 26, 1], [56, 94, 30, 0], [80, 72, 34, 1], [104, 78, 26, 0], [128, 44, 44, 1], [152, 18, 40, 1]].map(([x, y, h, up]) => `<g fill="${up ? '#c6f135' : '#ff8a7a'}"><rect x="${x + 6}" y="${y - 12}" width="3" height="${h + 24}"/><rect x="${x}" y="${y}" width="15" height="${h}"/></g>`).join(''), '4 0 168 142')
@@ -103,12 +105,12 @@
     stop(); r = E.rng((Date.now() ^ Math.random() * 1e9) >>> 0);
     const g = data[game], b = picks(game), v = b[Math.min(g.bet, b.length - 1)], lev = game === 'market' && v;
     m = { game, stake: lev ? E.market.UNIT : v, mult: lev || 1, foe: P.find(r, game, g.rate, lastFoe) };
-    lastFoe = m.foe.id; m.sk = E.skill(m.foe.rate); app.className = 'play'; BGM.play(game); FX.kit(game); risk(); ({ poker: pokerStart, blackjack: bjStart, hilo: hiloStart, bomb: bombStart, market: marketStart })[game]();
+    lastFoe = m.foe.id; m.sk = E.skill(m.foe.rate); app.className = 'play'; BGM.play(game); FX.kit(game); risk(); ({ poker: pokerStart, blackjack: bjStart, daifugo: dfStart, hilo: hiloStart, bomb: bombStart, market: marketStart })[game]();
   }
   function risk(mult = m.mult) { data.pending = { game: m.game, loss: m.stake * mult }; save(); }
   // バトルは、自分の賭けを先に出し、勝つと相手の賭けと合わせて受け取る。相場は倍率だけを見せる
   const battle = () => !['market', 'hilo'].includes(m.game), paid = () => battle() ? m.stake * m.mult : 0;
-  const pot = () => m.game === 'hilo' ? m.stake : !battle() ? m.mult + '倍' : m.stake * (m.game === 'poker' ? m.put.me + m.put.bot : m.game === 'blackjack' ? 4 : 2 * m.mult);
+  const pot = () => m.game === 'hilo' ? m.stake : !battle() ? m.mult + '倍' : m.stake * (m.game === 'daifugo' ? 2 : m.game === 'poker' ? m.put.me + m.put.bot : m.game === 'blackjack' ? 4 : 2 * m.mult);
   const bar = link => `<div class="bar"><span class="sub">レート <b id="now" class="num">${num(data[m.game].rate - paid())}</b></span>${link ? `<button class="text" data-a="help">${link}</button>` : ''}<span class="sub">${battle() ? '勝てば ' : m.game === 'hilo' ? '賭け ' : ''}<b id="pot" class="num">${pot()}</b></span></div>`;
   function bumpPot() { $('#now').textContent = num(data[m.game].rate - paid()); if ($('#pot').textContent === String(pot())) return; $('#pot').textContent = pot(); FX.pop($('#pot'), 1.6); }
   // units：賭けの何倍の増減か
@@ -207,7 +209,7 @@
   function help() {
     const ex = ['As Jh 8d 6c 3s', 'Ks Kh Ad 9c 4s', 'Ks Kd 9h 9c As', 'Qs Qh Qd Ac 8s', '6s 7h 8d 9c 10s', 'Kh Jh 9h 6h 2h', 'Js Jh Jd 8c 8s', '9s 9h 9d 9c Ks', '5h 6h 7h 8h 9h'], now = m.now ?? -1;
     const card = s => O.RANK.indexOf(s.slice(0, -1)) * 4 + 'shdc'.indexOf(s.slice(-1)), d = document.createElement('dialog');
-    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
+    const RULE = { daifugo: [['強さ', '2 A K Q J 10 … 4 3'], ['ジョーカー', 'どの数字にもなる。1枚なら最強'], ['同じ数字', '2枚以上まとめて出せる'], ['出し方', '場と同じ枚数で、より強く'], ['パス', '場が流れるまで出せない'], ['8', '場が流れて、もう一度出せる'], ['4枚以上', '革命。強さが逆になる'], ['1位・2位', '賭けの1倍・半分をもらう'], ['3位・4位', '賭けの半分・全部を失う']], hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
     const rows = RULE[m.game] ? RULE[m.game].map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`)
       : O.HAND.map((h, i) => `<li class="${i === now ? 'here' : ''}"><b>${i ? h : '役なし'}</b>${minis(O.explain(ex[i].split(' ').map(card)))}</li>`).reverse();
     d.className = 'help'; d.innerHTML = `<ol>${rows.join('')}</ol><button>閉じる</button>`;
@@ -251,6 +253,56 @@
     later(at += 100, () => { FX.pop($('.me .tot'), 1.3); S.say(); });
     later(at += 1200, () => { if (!units) return FX.burst('引き分け'); app.querySelectorAll('.seat .flip').forEach(e => e.classList.add(win.some(i => e.closest(['.me', '.f0', '.f1', '.f2'][i])) ? 'win' : 'dim')); app.querySelectorAll('.field .flip').forEach(e => e.classList.add('win')); if (win.length > 1) FX.burst(`${win.length}人で山分け`); });
     later(at += units && win.length < 2 ? 900 : 1300, () => finish(units, !units ? '引き分け' : units < 0 ? '負け' : win.length > 1 ? '山分け' : '勝ち', [myName(), ...m.foes.map(p => p.name)].map((n, i) => `<div class="cmp trio ${units && win.includes(i) ? 'win' : ''}"><span>${n}</span><b>${show(hands[i])}</b></div>`).join('')));
+  }
+
+  // ---- 6. 大富豪（4人）。席は 0＝自分、1〜3＝相手 ----
+  const D = E.daifugo, dfAt = ['me', 'f0', 'f1', 'f2'];
+  const face = c => c === D.JOKER ? '<b class="jk">JOKER</b>' : `<b>${O.RANK[O.rank(c)]}</b><em>${O.SUIT[O.suit(c)]}</em>`, isRed = c => c !== D.JOKER && [1, 2].includes(O.suit(c)) ? ' red' : '';
+  const cardName = c => c === D.JOKER ? 'ジョーカー' : ['スペード', 'ハート', 'ダイヤ', 'クラブ'][O.suit(c)] + 'の' + O.RANK[O.rank(c)];
+  function dfStart() {
+    const all = [m.foe]; while (all.length < 3) { const p = P.find(r, 'daifugo', data.daifugo.rate, m.foe.id); if (!all.some(x => x.id === p.id)) all.push(p); }
+    Object.assign(m, { g: D.start(r), foes: all.map(p => ({ ...p, sk: E.skill(p.rate) })), sel: [], mine: false });
+    app.innerHTML = `${bar('ルール')}<div class="table df"><div class="foes">${m.foes.map((p, i) => `<div class="seat foe f${i}"><p class="nm">${p.name}</p><b class="num fr8">${num(p.rate)}</b><p class="left"><i></i><b class="num"></b></p><p class="did"></p></div>`).join('')}</div><div class="felt"><p class="revo" hidden>革命中</p><div class="pile"></div></div><div class="seat me"><div><p class="nm">${myName()}</p></div><p class="did"></p></div><div class="deck" role="group" aria-label="手札"></div></div><div class="row bottom" id="acts"></div>`;
+    dfHand(); dfLook(); app.querySelectorAll('.deck .cd').forEach((e, i) => FX.anim(e, [{ transform: 'translateY(-200px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: i * 35, fill: 'backwards', easing: 'ease-out' })); S.flip();
+    later(1100, dfTurn);
+  }
+  function dfLook() { // 相手の残り枚数、場の札、革命
+    const g = m.g; m.foes.forEach((p, i) => { const n = g.hands[i + 1].length; $(`.f${i} .left b`).textContent = n || ''; $(`.f${i} .left`).className = 'left' + (n ? n <= 3 ? ' few' : '' : ' none'); });
+    $('.revo').hidden = !g.rev; $('.pile').innerHTML = g.cards.map(c => `<span class="cd${isRed(c)}">${face(c)}</span>`).join(''); mood();
+  }
+  function dfHand() { // 自分の手札。強い順に右へ。出せない札は暗くする
+    const g = m.g, ok = new Set(m.mine ? D.moves(g.hands[0], g.field, g.rev).flat().map(D.str) : []), way = g.rev ? -1 : 1;
+    $('.deck').innerHTML = g.hands[0].slice().sort((a, b) => (a === D.JOKER) - (b === D.JOKER) || (D.str(a) - D.str(b)) * way || a - b).map(c => `<button class="cd${isRed(c)}${m.sel.includes(c) ? ' on' : ''}${m.mine && !ok.has(D.str(c)) ? ' no' : ''}" data-a="card" data-c="${c}" aria-pressed="${m.sel.includes(c)}" aria-label="${cardName(c)}">${face(c)}</button>`).join('');
+  }
+  function dfPick(c) { // 1枚押すと、必要な枚数だけ同じ数字を選ぶ。もう一度押すと外す
+    if (!m.mine) return; const g = m.g, J = D.JOKER, same = [c, ...g.hands[0].filter(x => x !== c && D.str(x) === D.str(c))], num1 = m.sel.filter(x => x !== J);
+    if (m.sel.includes(c)) m.sel = m.sel.filter(x => x !== c);
+    else if (c === J) m.sel = g.field && m.sel.length >= g.field.n ? [...m.sel.slice(0, g.field.n - 1), J] : [...m.sel, J];
+    else if (num1.length && D.str(num1[0]) === D.str(c)) m.sel = g.field && m.sel.length >= g.field.n ? [...m.sel.slice(1), c] : [...m.sel, c];
+    else { const j = m.sel.includes(J) ? [J] : [], n = g.field ? g.field.n - j.length : same.length; m.sel = [...same.slice(0, Math.max(1, n)), ...j]; if (g.field && m.sel.length === g.field.n - 1 && g.hands[0].includes(J) && !j.length) m.sel.push(J); if (g.field) m.sel = m.sel.slice(-g.field.n); }
+    for (const b of $('.deck').children) { const on = m.sel.includes(+b.dataset.c); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+    off($('[data-a=put]'), !D.beats(m.sel, g.field, g.rev));
+  }
+  function dfTurn() {
+    const g = m.g, s = g.turn; bjMark(dfAt[s]);
+    if (s) return later(450 + r() * 450, () => dfPut(D.choose(r, g, m.foes[s - 1].sk)));
+    if (!D.moves(g.hands[0], g.field, g.rev).length) return later(500, () => dfPut(null, '出せない'));
+    m.mine = true; m.sel = []; dfHand(); acts(`<button data-a="skip" aria-disabled="${!g.field}">パス</button><button class="lime" data-a="put" aria-disabled="true">出す</button>`);
+    timed(() => { const l = D.moves(g.hands[0], g.field, g.rev).filter(x => x.length === 1); dfPut(g.field ? null : l.sort((a, b) => (D.str(a[0]) - D.str(b[0])) * (g.rev ? -1 : 1))[0]); }); // 時間切れ：パス。最初に出す番なら一番弱い1枚
+  }
+  function dfPut(cards, word = 'パス') {
+    const g = m.g, s = g.turn, who = dfAt[s]; m.mine = false; m.sel = []; acts(''); if (!s) FX.buzz(30);
+    const e = D.apply(g, cards), pile = g.cards; if (cards) { g.cards = cards; S.flip(); did(who, ''); } else { did(who, word); S.say(); }
+    if (cards) { dfLook(); $('.pile').classList.toggle('mine', !s); for (const c of $('.pile').children) FX.anim(c, [{ transform: `translateY(${s ? -90 : 90}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' }); } g.cards = pile; if (!s || e.rev) dfHand();
+    let wait = cards ? 500 : 250;
+    if (e.rev) { FX.burst(g.rev ? '革命' : '革命返し', 'up'); S.raise(); FX.shake($('.pile')); wait += 900; } else if (e.eight) { FX.burst('8切り'); wait += 800; }
+    if (e.done) { const n = g.out.indexOf(s); did(who, `${n + 1}位`); if (!s) return later(wait, dfEnd); } if (g.over) return later(wait + 400, dfEnd);
+    if (e.clear) return later(wait + 350, () => { dfLook(); app.querySelectorAll('.did').forEach((x, i) => { const at = [...x.closest('.seat').classList].find(c => dfAt.includes(c)); if (!g.out.includes(dfAt.indexOf(at))) x.textContent = ''; }); later(250, dfTurn); });
+    later(wait, dfTurn);
+  }
+  function dfEnd() { // 自分の順位が決まったら、残りの人の順位は裏で進めて決める
+    const g = m.g; bjMark(''); while (!g.over) D.apply(g, D.choose(r, g, g.turn ? m.foes[g.turn - 1].sk : 1)); const p = g.out.indexOf(0), names = [myName(), ...m.foes.map(x => x.name)];
+    did('me', `${p + 1}位`); S.say(); later(700, () => { FX.burst(D.NAMES[p], p < 2 ? 'up' : 'down'); later(1200, () => finish(D.PAY[p], D.NAMES[p], g.out.map((s, i) => `<div class="cmp trio ${s ? '' : 'win'}"><span>${names[s]}</span><b>${D.NAMES[i]}</b></div>`).join(''))); });
   }
 
   // ---- 5. ハイ＆ロー ----
@@ -387,6 +439,7 @@
     else if (!m) return; else if (a === 'help') help();
     else if (['fold', 'call', 'raise', 'check'].includes(a)) { if (m.turn === 'me') pokerAct(a); }
     else if (['hit', 'stand'].includes(a)) bjAct(a);
+    else if (a === 'card') dfPick(+b.dataset.c); else if (a === 'skip') { if (m.mine && m.g.field) dfPut(null); } else if (a === 'put') { if (m.mine && D.beats(m.sel, m.g.field, m.g.rev)) dfPut(m.sel); }
     else if (a === 'hilo') hiloPick(+b.dataset.v); else if (a === 'bank') { if (!m.busy && m.val > 1) hiloBank(); }
     else if (a === 'pass') { if (!m.over && m.turn === 'me' && m.held >= E.bomb.MIN) pass(); } else if (a === 'pos') position(+b.dataset.v); else if (a === 'cash' && !m.over && m.wait <= 0) marketEnd('確定', m.pl >= 0 ? 'up' : 'down');
   });

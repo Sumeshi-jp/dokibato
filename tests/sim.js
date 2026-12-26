@@ -64,6 +64,26 @@ for (const x of [1000, 1400, 1800, 2200]) { market('流れに乗る', follow(20,
 const T = s => J.total(C(s)); [['As Kh', 21, true], ['As Ah', 12, true], ['As 6h Kd', 17, false], ['As Ah Ad 8c', 21, true], ['Ks Qh 2d', 22, false]].forEach(([s, n, soft]) => assert.deepStrictEqual(T(s), { n, soft }, s));
 [['As Kh', '7d 7c 7s', '2c 3c', [0]], ['As Kh', 'Ad Qc', '2c 3c', [0, 1]], ['Ks Qh 2d', 'Kd 6c 9s', 'Kc 5c 9d', []], ['Ks Qh 2d', '2d 3c', 'Kc 5c 9d', [1]], ['Ks 7h', 'Kd 9c', 'Kc 9h', [1, 2]], ['Ks 7h', 'Kd 7c', 'Kc 7d', [0, 1, 2]], ['Ks 9h', 'Kd 6c', 'Kc 6h', [0]]].forEach(([a, b, c, u]) => assert.deepStrictEqual(J.winners([C(a), C(b), C(c)]), u, a));
 assert.deepStrictEqual([[[0], 0, 4], [[0, 1], 0, 4], [[0, 1, 2], 0, 4], [[1], 0, 4], [[0, 1, 2, 3], 0, 4], [[], 0, 4]].map(a => J.share(...a)), [3, 1, 1 / 3, -1, 0, 0]);
+const D = require('../engine.js').daifugo;
+{ // 大富豪のルール
+  const c = (n, k = 0) => ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'].indexOf(n) * 4 + k, f = (...a) => D.kind(a), J1 = D.JOKER;
+  assert(D.beats([c('2')], f(c('A')), false)); assert(!D.beats([c('3')], f(c('4')), false)); assert(D.beats([c('3')], f(c('4')), true)); assert(!D.beats([c('2')], f(c('A')), true)); assert(D.beats([J1], f(c('2')), false)); assert(D.beats([J1], f(c('3')), true)); assert(!D.beats([c('2')], f(J1), false));
+  assert(!D.beats([c('K')], f(c('9'), c('9', 1)), false)); assert(D.beats([c('K'), J1], f(c('9'), c('9', 1)), false)); assert.strictEqual(D.kind([c('5'), c('6')]), null); assert(!D.beats([c('9')], f(c('9', 1)), false));
+  const g = (h, turn = 0) => ({ hands: h, field: null, cards: [], owner: -1, turn, rev: false, passed: [false, false, false, false], out: [], over: false }); let x = g([[c('8'), c('3')], [c('9')], [c('9', 1)], [c('9', 2)]]), e = D.apply(x, [c('8')]); assert(e.eight && e.clear && x.turn === 0);
+  x = g([[c('5'), c('5', 1), c('5', 2), c('5', 3), c('3')], [c('4'), c('4', 1)], [c('K'), c('K', 1)], [c('A'), c('A', 1)]]); e = D.apply(x, x.hands[0].slice(0, 4)); assert(e.rev && x.rev && x.turn === 1); [1, 2, 3].forEach(() => e = D.apply(x, null)); assert(e.clear && x.turn === 0);
+  x = g([[c('K')], [c('3'), c('4')], [c('3', 1), c('4', 1)], [c('3', 2), c('4', 2)]]); e = D.apply(x, [c('K')]); assert(e.done && x.turn === 1); [1, 2, 3].forEach(() => e = D.apply(x, null)); assert(e.clear && x.turn === 1); // 上がった人の次から
+}
+function daifugo(name, f, sk = 1, N = 3000) { // f が自分の出し方。相手3人の強さは sk
+  const r = rng(17), place = [0, 0, 0, 0]; let sum = 0, turns = 0, revs = 0, stuck = 0;
+  for (let k = 0; k < N; k++) {
+    const g = D.start(r); let n = 0; while (!g.over) { const before = g.hands.reduce((a, h) => a + h.length, 0), c = g.turn ? D.choose(r, g, sk) : f(g, r); assert(c ? D.beats(c, g.field, g.rev) && c.every(z => g.hands[g.turn].includes(z)) : g.field); const e = D.apply(g, c); assert.strictEqual(g.hands.reduce((a, h) => a + h.length, 0), before - (c ? c.length : 0)); if (e.rev) revs++; if (!g.out.includes(0)) turns++; if (++n > 400) { stuck++; break; } }
+    assert.deepStrictEqual([...g.out].sort(), [0, 1, 2, 3]); const p = g.out.indexOf(0); place[p]++; sum += D.PAY[p];
+  }
+  out.push({ ゲーム: '大富豪', 作戦: name, 平均増減: (sum / N).toFixed(3), 順位: place.map(v => (v / N * 100).toFixed(0) + '%').join(' '), 手数: (turns / N).toFixed(0), 革命: (revs / N * 100).toFixed(0) + '%', 止まる: stuck });
+}
+const dRandom = (g, r) => { const l = D.moves(g.hands[0], g.field, g.rev); return l.length ? l[Math.floor(r() * l.length)] : null; }, dWeak = g => D.moves(g.hands[0], g.field, g.rev).sort((a, b) => (D.kind(a).v - D.kind(b).v) * (g.rev ? -1 : 1) || b.length - a.length)[0] || null, dThink = (g, r) => D.choose(r, g, 1);
+for (const sk of [.25, .6, 1]) { daifugo('でたらめ 対 強さ' + sk, dRandom, sk); daifugo('弱い順に出す 対 強さ' + sk, dWeak, sk); daifugo('よく考える 対 強さ' + sk, dThink, sk); }
+
 function blackjack(name, f, sk = 1, N = 200000) { // 4人勝負。f(合計, 乱数) がもう1枚もらうか。同点なら負けた人の賭けを山分け
   const r = rng(5); let sum = 0, win = 0, push = 0;
   for (let k = 0; k < N; k++) {
