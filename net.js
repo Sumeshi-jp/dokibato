@@ -7,7 +7,7 @@ const RateNet = (function () {
   // 127.0.0.1 は動作テスト用なので、?net を付けたときだけつなぐ
   const use = location.hostname !== '127.0.0.1' || new URLSearchParams(location.search).has('net');
   // Googleログイン。Firebase の管理画面で Google を有効にしたら true にする。手元では ?google で試せる
-  const GOOGLE = false || (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).has('google'));
+  const GOOGLE = false || (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && new URLSearchParams(location.search).has('google'));
   let ready = null, timer = null, sent = '', last = 0, mine = null, sdk = null, pulled = false, onPull = () => {};
   const above = {}, seen = {}, cache = {};
   // 匿名ログイン。友達と遊ぶ部屋（friend.js）と同じアカウントを使う。?who= は、1台で何人分も試すテスト用
