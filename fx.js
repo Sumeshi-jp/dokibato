@@ -26,7 +26,7 @@
     whoosh: () => tone(500, .18, { noise: 1, to: 2600, vol: .16 }), tick: hot => tone(hot ? 1250 : 850, .035, { type: 'square', vol: .05 }),
     cut: () => tone(5200, .2, { noise: 1, to: 300, vol: .3 }), blast: () => { tone(700, .45, { noise: 1, to: 60, vol: .3 }); tone(120, .4, { to: 40, type: 'sine', vol: .25 }); },
     turn: () => { tone(110, .7, { to: 440, type: 'sine', vol: .2 }); tone(300, .6, { noise: 1, to: 3200, vol: .14 }); },
-    crown: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, .3 + i * .05, { at: i * .08, vol: .12 })), fall: () => [392, 330, 262].forEach((f, i) => tone(f, .28, { at: i * .16, vol: .11 })),
+    fall: () => [392, 330, 262].forEach((f, i) => tone(f, .28, { at: i * .16, vol: .11 })),
     heart: v => { tone(150, .16, { to: 58, type: 'sine', vol: .34 * v }); tone(120, .2, { at: .15, to: 48, type: 'sine', vol: .26 * v }); },
     boom: () => { tone(900, .9, { noise: 1, to: 50, vol: .5 }); tone(110, .7, { to: 30, type: 'sine', vol: .4 }); },
     buy: () => { tone(440, .08); tone(660, .12, { at: .06 }); }, sell: () => { tone(660, .08); tone(440, .12, { at: .06 }); }, close: () => { tone(880, .07); tone(1175, .16, { at: .06 }); },
@@ -83,7 +83,7 @@
     const ms = p ? 1300 : 2000, e = over(null, ms), t = document.createElement('div'); e.classList.add('goal', 'g' + p); t.className = 'gt';
     t.innerHTML = (p ? '' : '<svg viewBox="0 0 100 60" aria-hidden="true"><path d="M6 56V14l24 20L50 4l20 30 24-20v42z" fill="#0d0d0f"/></svg>') ; const w = document.createElement('b'); t.append(w); letters(w, name, p ? 104 : 116); e.append(t);
     if (p === 3) anim(t, [{ transform: 'none' }, { transform: 'none', offset: .55 }, { transform: 'translateY(26px) rotate(7deg)' }], { duration: 800, fill: 'forwards', easing: 'ease-in' });
-    if (p === 0) { const s = t.querySelector('svg'); anim(s, [{ transform: 'translateY(-300px) rotate(-30deg)' }, { transform: 'translateY(8px) rotate(4deg)', offset: .7 }, { transform: 'none' }], { duration: 620, delay: 200, fill: 'backwards', easing: 'ease-in' }); flash(LIME); S.crown(); buzz([40, 60, 40, 60, 120]);
+    if (p === 0) { const s = t.querySelector('svg'); anim(s, [{ transform: 'translateY(-300px) rotate(-30deg)' }, { transform: 'translateY(8px) rotate(4deg)', offset: .7 }, { transform: 'none' }], { duration: 620, delay: 200, fill: 'backwards', easing: 'ease-in' }); flash(LIME); S.raise(); buzz([40, 60, 40, 60, 120]);
       for (let i = 0; i < 36; i++) { const x = (Math.random() - .5) * innerWidth; bit(e, 'paper', { background: ['#0d0d0f', WHITE, CORAL][i % 3], left: `calc(50% + ${x}px)` }, [{ transform: 'translateY(-20px) rotate(0)' }, { transform: `translateY(${innerHeight + 40}px) rotate(${360 + Math.random() * 540}deg)` }], { duration: 1100 + Math.random() * 800, delay: Math.random() * 500, easing: 'linear' }); } }
     else if (p === 1) { rays(e, 16, 190, [LIME, WHITE], 900); S.raise(); buzz(60); } else { S.fall(); buzz(80); }
     anim(e, [{ opacity: 1 }, { opacity: 1, offset: .88 }, { opacity: 0 }], { duration: ms, fill: 'forwards' }); return ms;
@@ -91,7 +91,7 @@
   // 相場の最後：損益 → 倍率 → 合計の順に叩きつける。終わるまでのミリ秒を返す
   function times(raw, mult, total, up) {
     const e = over(null, 2900); e.classList.add('goal', 'times'); const put = (at, cls, text, max, f) => setTimeout(() => { const b = document.createElement('b'); b.className = cls; letters(b, text, max); e.append(b); f(); }, at);
-    put(0, 'a', raw, 84, () => S.flip()); put(650, 'x', `×${mult}倍`, 104, () => { S.cut(); buzz(40); shake(e, 8); }); put(1450, 'sum ' + (up ? 'up' : 'down'), total, 128, () => { flash(up ? LIME : CORAL); (up ? S.crown : S.blast)(); buzz([40, 40, 80]); if (up) rays(e, 16, 220, [LIME, WHITE], 900); });
+    put(0, 'a', raw, 84, () => S.flip()); put(650, 'x', `×${mult}倍`, 104, () => { S.cut(); buzz(40); shake(e, 8); }); put(1450, 'sum ' + (up ? 'up' : 'down'), total, 128, () => { flash(up ? LIME : CORAL); (up ? S.raise : S.blast)(); buzz([40, 40, 80]); if (up) rays(e, 16, 220, [LIME, WHITE], 900); });
     return 2800;
   }
   const bomb = '<svg viewBox="0 0 100 110" aria-hidden="true"><path d="M58 28q4-20 22-16" fill="none" stroke="#f2f2f2" stroke-width="5" stroke-linecap="round"/><circle cx="82" cy="12" r="8" fill="#ff8a7a" class="spark"/><rect x="42" y="22" width="24" height="14" rx="3" fill="#f2f2f2"/><circle cx="50" cy="68" r="38" fill="#28282e" stroke="#f2f2f2" stroke-width="5"/><path d="M28 60q4-14 17-18" fill="none" stroke="#a8a8b0" stroke-width="5" stroke-linecap="round"/></svg>';
@@ -104,5 +104,5 @@
     if (b.disabled || b.getAttribute('aria-disabled') === 'true') { S.off(); shake(b, 4); return; }
     buzz(12); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130);
   }, true);
-  root.FX = { audio: () => ctx, wake, out, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, role, pass, drop, goal, times, bomb, calm, mute: v => { muted = v; } };
+  root.FX = { audio: () => ctx, wake, out, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, role, pass, drop, goal, times, bomb, calm, mute: v => { muted = v; }, get muted() { return muted; } };
 })(window);

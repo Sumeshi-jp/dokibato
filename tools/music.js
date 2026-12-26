@@ -16,6 +16,7 @@ const I = {
   bass: (f, d, v) => { const s = string(f, d + .08, v, { soft: .86, damp: .994, pos: .3 }); return s.map((x, i) => { const t = i / R; return x * .55 + v * .5 * Math.sin(TAU * f * t) * Math.exp(-t * 1.6) * Math.min(1, t * 200) * Math.min(1, Math.max(0, d + .08 - t) * 20); }); },
   mallet: (f, d, v) => make(.9, t => v * Math.min(1, t * 700) * (Math.sin(TAU * f * t) * Math.exp(-t * 5.5) + .22 * Math.sin(TAU * f * 3.93 * t) * Math.exp(-t * 16) + .05 * Math.sin(TAU * f * 9.2 * t) * Math.exp(-t * 34))),
   reed: (f, d, v) => { let ph = 0, l = 0; return make(d + .06, t => { ph += TAU * f * (1 + .004 * Math.min(1, t * 3) * Math.sin(TAU * 5.1 * t)) / R; const s = Math.sin(ph) + .34 * Math.sin(3 * ph) + .13 * Math.sin(5 * ph) + .06 * Math.sin(2 * ph) + .02 * (rnd() * 2 - 1); l += (s - l) * .35; return v * .62 * l * Math.min(1, t * 28) * Math.min(1, Math.max(0, d + .06 - t) * 18) * (.86 + .14 * Math.exp(-t * 4)); }); },
+  brass: (f, d, v) => { const ph = rnd() * 6; return make(d + .1, t => { const br = .35 + .65 * Math.min(1, t / .06) * Math.exp(-t * .9), vib = 1 + .003 * Math.min(1, t * 2) * Math.sin(TAU * 5.4 * t); let s = 0; for (let h = 1; h < 9; h++) s += Math.sin(TAU * f * h * vib * t + ph * h) * Math.exp(-(h - 1) * (.95 - br * .6)) / (1 + h * .15); return v * .42 * s * Math.min(1, t * 45) * Math.min(1, Math.max(0, d + .1 - t) * 12) * (.8 + .2 * Math.exp(-t * 5)); }); },
   pad: (f, d, v) => make(d + .8, t => { const e = Math.min(1, t / .5) * Math.min(1, Math.max(0, d + .8 - t) / .8); return v * e * .33 * [-.0035, 0, .004].reduce((a, x) => a + Math.sin(TAU * f * (1 + x) * t + x * 900) + .28 * Math.sin(TAU * 2 * f * (1 + x) * t) + .1 * Math.sin(TAU * 3 * f * (1 + x) * t), 0); }),
   kick: (f, d, v) => { let p = 0; return make(.34, t => { p += TAU * (46 + 74 * Math.exp(-t * 34)) / R; return v * Math.sin(p) * Math.exp(-t * 11) * Math.min(1, t * 700); }); },
   snare: (f, d, v) => { let a = 0, b = 0; return make(.24, t => { const n = rnd() * 2 - 1; a += (n - a) * .42; b += (a - b) * .1; return v * ((a - b) * .55 * Math.exp(-t * 19) + .4 * Math.sin(TAU * 185 * t) * Math.exp(-t * 26)) * Math.min(1, t * 500); }); },
@@ -25,13 +26,14 @@ const I = {
   clock: (f, d, v) => make(.12, t => v * .5 * (Math.sin(TAU * f * t) + .4 * Math.sin(TAU * f * 2.7 * t)) * Math.exp(-t * 60) * Math.min(1, t * 900))
 };
 // ---- 曲を組み立てる。拍の位置は4分音符が1 ----
-function song({ bpm, bars, beats = 4, swing = 0, room = .2, lp = 7000 }, write) {
+function song({ bpm, bars, beats = 4, swing = 0, room = .2, lp = 7000, once = 0 }, write) { // once：くり返さない曲の長さ（秒）
   const spb = 60 / bpm, len = Math.round(bars * beats * spb * R), L = new Float32Array(len * 2 + R * 4), W = new Float32Array(L.length), Q = new Float32Array(L.length), ev = [];
   const at = b => { const w = Math.floor(b), x = b - w; return w + (x < .5 ? x * (1 + swing) : .5 + swing / 2 + (x - .5) * (1 - swing)); }; // はねるリズム
   const put = (ins, b, note, d, v, { pan = 0, send = 1, loose = .006 } = {}) => { const n = typeof note === 'string' ? midi(note) : note, s = I[ins](n ? hz(n) : note || 0, d * spb, v * (.9 + rnd() * .2)), o = rnd() * loose; if (n && !/clock/.test(ins)) ev.push({ ins, b, d, n }); const l = Math.cos((pan + 1) * Math.PI / 4), r = Math.sin((pan + 1) * Math.PI / 4);
     for (const lap of [0, 1]) { let i = Math.round((at(b) * spb + o) * R) + lap * len; for (let k = 0; k < s.length && i < L.length; k++, i++) { L[i] += s[k] * l; W[i] += s[k] * r; Q[i] += s[k] * send; } } };
   write(put); reverb(Q, L, W, room);
   // 2周目を取り出すと、1周目の残響が頭に重なって、つなぎ目が自然になる
+  if (once) { const n = Math.round(once * R), cut = x => x.slice(0, n).map((y, i) => y * Math.min(1, (n - i) / (R * .5))); return { a: cut(L), b: cut(W), len: n, ev, spb, once }; }
   const a = L.slice(len, len * 2), b = W.slice(len, len * 2); for (const x of [a, b]) { let y = 0, z = 0; const k = 1 - Math.exp(-TAU * lp / R); for (let w = 0; w < 2; w++) for (let i = 0; i < len; i++) { y += ((x[i] || 0) - y) * k; if (w) { z = y; x[i] = z; } } }
   return { a, b, len, ev, spb };
 }
@@ -44,6 +46,14 @@ const chord = (put, ins, b, notes, d, v, o) => notes.split(' ').forEach((n, i) =
 // くり返す決めフレーズ：リズム（休みは負の数）と、小節ごとの音
 const hook = (put, ins, bar, rhythm, bars, v, o) => bars.forEach((x, m) => { if (!x) return; const n = x.split(' '); let b = (bar + m) * 4, k = 0; for (const d of rhythm) { if (d > 0) put(ins, b, n[k++], d * .9, v, o); b += Math.abs(d); } });
 const SONGS = {
+  // どのゲームでも共通の勝利曲。タタタ・ターン、タ・ターン！
+  win: () => song({ bpm: 152, bars: 4, room: .3, once: 2.6 }, p => {
+    const M = [[0, 'G4', .3], [.5, 'C5', .3], [1, 'E5', .3], [1.5, 'G5', .85], [2.5, 'E5', .35], [3, 'C6', 2.4]], H = [[0, 'E4 G4', .3], [1.5, 'F4 A4 D5', .85], [3, 'E4 G4 E5', 2.4]];
+    for (const [b, n, d] of M) { p('brass', b, n, d, .34, { loose: 0 }); p('mallet', b, midi(n) + 12, .4, .16, { pan: .3, loose: 0 }); }
+    for (const [b, c, d] of H) c.split(' ').forEach((n, i) => p('brass', b, n, d, .17, { pan: i - 1 ? .35 : -.35, loose: .004 }));
+    p('bass', 0, 'C2', .9, .5); p('bass', 1.5, 'G2', .9, .5); p('bass', 2.5, 'B2', .4, .4); p('bass', 3, 'C2', 2, .6); for (const b of [0, 1.5, 3]) p('kick', b, 0, 1, .7, { loose: 0 }); for (const b of [2.25, 2.5, 2.75]) p('snare', b, 0, 1, .25 + (b - 2.25) * .4, { loose: 0 }); p('snare', 3, 0, 1, .5, { loose: 0 }); p('ride', 3, 0, 1, 1.1);
+    'G5 C6 E6 G6'.split(' ').forEach((n, i) => p('mallet', 3.5 + i * .25, n, .4, .12, { pan: i * .2 - .3 }));
+  }),
   home: () => song({ bpm: 78, bars: 16, swing: .22, room: .26, lp: 5200 }, p => {
     const C = [['D3 A3 C4 F4', 'D2', 'A2'], ['G3 B3 F4 A4', 'G1', 'D2'], ['C3 G3 B3 E4', 'C2', 'G2'], ['A3 C4 E4 G4', 'A1', 'E2'], ['F3 A3 C4 E4', 'F2', 'C2'], ['G3 B3 D4 F4', 'G1', 'D2'], ['E3 G3 B3 D4', 'E2', 'B1'], ['A3 C4 E4 G4', 'A1', 'E2']];
     for (let m = 0; m < 16; m++) { const [c, r, f] = C[m % 8], b = m * 4; chord(p, 'epiano', b, c, 2.3, .2, { pan: -.2 }); chord(p, 'epiano', b + 2.5, c, 1.2, .13, { pan: -.2 }); p('bass', b, r, 1.6, .5, { send: .2 }); p('bass', b + 2.5, f, 1.2, .38, { send: .2 }); for (const x of [0, 2.5]) p('kick', b + x, 0, 1, .5, { send: .1 }); for (const x of [1, 3]) p('brush', b + x, 0, 1, .55); for (let x = 0; x < 4; x += .5) p('hat', b + x, 0, 1, x % 1 ? .14 : .22, { pan: .3, send: .3 }); }
@@ -83,7 +93,7 @@ function check(s) { // 旋律と和音が半音でぶつかり続けていない
   const mel = s.ev.filter(e => /reed|mallet|guitar|epiano/.test(e.ins)), all = s.ev.filter(e => e.ins !== 'mute'); let bad = 0; for (const e of mel) for (const x of all) if (x !== e && e.n > x.n && [1, 13].includes(e.n - x.n) && Math.min(e.b + e.d, x.b + x.d) - Math.max(e.b, x.b) > .3) bad++; return bad;
 }
 const out = process.argv[2]; for (const n of process.argv.length > 3 ? process.argv.slice(3) : Object.keys(SONGS)) {
-  seed = 20261227 + n.length; const s = SONGS[n](); let e = 0; for (let i = 0; i < s.len; i++) e += s.a[i] ** 2 + s.b[i] ** 2; const g = .084 / Math.sqrt(e / s.len / 2), sat = x => { x *= g; return Math.tanh(x * 1.15) / 1.15; }, pre = R / 2, N = s.len + R, buf = Buffer.alloc(44 + N * 4); let pk = 0;
+  seed = 20261227 + n.length; const s = SONGS[n](); let e = 0; for (let i = 0; i < s.len; i++) e += s.a[i] ** 2 + s.b[i] ** 2; const g = (s.once ? .13 : .084) / Math.sqrt(e / s.len / 2), sat = x => { x *= g; return Math.tanh(x * 1.15) / 1.15; }, pre = s.once ? 0 : R / 2, N = s.len + pre * 2, buf = Buffer.alloc(44 + N * 4); let pk = 0;
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + N * 4, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22); buf.writeUInt32LE(R, 24); buf.writeUInt32LE(R * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(N * 4, 40);
   for (let i = 0; i < N; i++) { const k = (i - pre + s.len) % s.len, l = sat(s.a[k]), r = sat(s.b[k]); pk = Math.max(pk, Math.abs(l), Math.abs(r)); buf.writeInt16LE(Math.round(l * 32000), 44 + i * 4); buf.writeInt16LE(Math.round(r * 32000), 46 + i * 4); }
   fs.writeFileSync(path.join(out, n + '.wav'), buf); console.log(n, '長さ', (s.len / R).toFixed(4), '最大', pk.toFixed(2), '半音のぶつかり', check(s));

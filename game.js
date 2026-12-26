@@ -155,18 +155,19 @@
   const bar = link => `<div class="bar"><span class="sub">レート <b id="now" class="num">${num(data[m.game].rate - paid())}</b></span>${link ? `<button class="text" data-a="help">${link}</button>` : ''}<span class="sub">${battle() ? '勝てば ' : m.game === 'hilo' ? '賭け ' : ''}<b id="pot" class="num">${pot()}</b></span></div>`;
   function bumpPot() { $('#now').textContent = num(data[m.game].rate - paid()); if ($('#pot').textContent === String(pot())) return; $('#pot').textContent = pot(); FX.pop($('#pot'), 1.6); }
   // units：賭けの何倍の増減か
+  const victory = () => { const ms = BGM.jingle(); if (!ms) S.win(); return ms; }; // 勝利曲がまだ読み込めていなければ、短い音で代わり
   function finish(units, title, note) {
     stop(); const g = data[m.game], before = g.rate, game = m.game, own = paid();
     g.rate += Math.round(units * m.stake);
     if (units > 0) g.win++; if (units < 0) g.lose++; const news = Daily.record(data, game, units);
-    const d = g.rate - before; data.pending = null; save(); N.push(data); m = null; BGM.play(null); later(700, () => BGM.play('home'));
+    const d = g.rate - before; data.pending = null; save(); N.push(data); m = null; BGM.play(null); const tune = d > 0 ? victory() : 0; later(tune || 700, () => BGM.play('home')); // 勝利曲が終わってから、選択画面の曲へ
     const won = own && d > 0, shown = won ? own + d : d; // 勝ち：自分の賭け＋相手の賭け
     const e = document.createElement('section'); e.className = 'sheet ' + (d > 0 ? 'won' : d < 0 ? 'lost' : 'even');
     last = { name: GAMES[game][0], d, rate: g.rate, place: place(game) === '圏外' ? '' : place(game), run: d > 0 ? g.run : 0 };
     e.innerHTML = `<h1>${title}${d > 0 && g.run > 1 ? `　${g.run}連勝` : ''}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : ''}<div class="note2">${note}</div>${news.map(x => `<p class="clear">お題クリア　${x}</p>`).join('')}<p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${picker(game)}<div class="row"><button data-a="home">戻る</button><button data-a="share">送る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
     app.append(e); live.textContent = `${title}。レート${num(g.rate)}`; e.querySelector('.again').focus({ preventScroll: true });
     const t0 = performance.now(), el = e.querySelector('.delta'), up = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 500); el.textContent = sign(shown * k); if (k === 1) { clearInterval(up); FX.pop(el, 1.2); } }, 30);
-    if (d > 0) { S.win(); FX.buzz([30, 40, 60]); } else if (d < 0) { S.lose(); FX.buzz(120); }
+    if (d > 0) { FX.buzz([30, 40, 60]); } else if (d < 0) { S.lose(); FX.buzz(120); }
   }
 
   // ---- 1. ポーカー ----
@@ -478,8 +479,8 @@
     if (!e) { m.waiting = true; return false; } F.n++; dfPut(e.c, e.p ? '出せない' : 'パス', e.x); return true;
   }
   function frEnd(pay, title, note) {
-    stop(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later(700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
-    e.innerHTML = `<h1>${title}</h1><div class="note2 big">${note}</div><div class="row"><button data-a="lobby">部屋に戻る</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay > 0) S.win(); else if (pay < 0) S.lose();
+    stop(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later((pay > 0 && victory()) || 700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
+    e.innerHTML = `<h1>${title}</h1><div class="note2 big">${note}</div><div class="row"><button data-a="lobby">部屋に戻る</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay < 0) S.lose();
   }
   Friend.on((type, x) => {
     if (type === 'closed') return m && m.friend && frOut('部屋が終わりました'); if (type === 'game') return frGame(x); if (type === 'say') return m && m.friend && frSaid(x); if (type === 'room') return frRoom(); if (type === 'rule') return frRule();
