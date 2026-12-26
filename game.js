@@ -133,7 +133,7 @@
       x.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; const u = new URL(a.href); if (u.origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; return; } if (u.pathname === x.location.pathname && u.hash) return; e.preventDefault(); S.tap(); if (/\.html$/.test(u.pathname)) return f.contentWindow.location.replace(u.href); shut(u.hash.slice(1) || 'home'); });
     };
     d.querySelector('.nav').onclick = () => { S.tap(); shut(); }; const back = () => shut(); history.pushState({ doc: 1 }, ''); addEventListener('popstate', back);
-    d.onclose = () => { removeEventListener('popstate', back); d.remove(); if (history.state && history.state.doc) history.back(); if (!then) return; if (under && under.open) under.close(); setTimeout(() => { if (GAMES[then]) { home(); choose(then); } }, 80); }; d.showModal(); d.querySelector('.nav').focus({ focusVisible: false });
+    d.onclose = () => { removeEventListener('popstate', back); d.remove(); if (history.state && history.state.doc) history.back(); if (!then) return; if (under && under.open) under.close(); setTimeout(() => { if (GAMES[then]) { home(); choose(then); } }, 80); }; d.tabIndex = -1; d.showModal(); d.focus();
   }
   document.addEventListener('click', e => { const a = e.target.closest('a[href^="rules/"], a[href="about.html"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); S.tap(); doc(a.getAttribute('href')); });
   function menu() { // 右から出るメニュー。名前・音・ゲームごとの成績（押すと順位）・リセット。閉じるときに保存する
