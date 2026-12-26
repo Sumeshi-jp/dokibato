@@ -331,12 +331,16 @@
     dfBoard(bar('ルール')); later(1100, dfTurn);
   }
   function dfBoard(top) {
-    app.innerHTML = `${top}<div class="table df"><div class="foes">${m.foes.map((p, i) => `<div class="seat foe f${i}"><p class="nm">${p.name}</p><b class="num fr8">${p.rate === undefined ? '' : num(p.rate)}</b><p class="left"><i></i><b class="num"></b></p><p class="did"></p></div>`).join('')}</div><div class="felt"><p class="revo" hidden>革命中</p><div class="pile"></div></div><div class="seat me"><div><p class="nm">${myName()}</p></div><p class="did"></p></div><div class="deck" role="group" aria-label="手札"></div></div><div class="row bottom" id="acts"></div>`;
+    app.innerHTML = `${top}<div class="table df"><div class="foes">${m.foes.map((p, i) => `<div class="seat foe f${i}"><p class="nm">${p.name}</p><b class="num fr8">${p.rate === undefined ? '' : num(p.rate)}</b><p class="left"><i></i><b class="num"></b></p><p class="did"></p></div>`).join('')}</div><div class="felt"><p class="revo" hidden>革命中</p><div class="heap"><div class="past" role="group" aria-label="前に出た札"></div><div class="pile"></div></div></div><div class="seat me"><div><p class="nm">${myName()}</p></div><p class="did"></p></div><div class="deck" role="group" aria-label="手札"></div></div><div class="row bottom" id="acts"></div>`;
     dfHand(); dfLook(); app.querySelectorAll('.deck .cd').forEach((e, i) => FX.anim(e, [{ transform: 'translateY(-200px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, delay: i * 35, fill: 'backwards', easing: 'ease-out' })); S.flip();
   }
   function dfLook(pile = m.g.cards) { // 相手の残り枚数、場の札、革命や縛り
     const g = m.g; m.foes.forEach((p, i) => { const n = g.hands[i + 1].length; $(`.f${i} .left b`).textContent = n || ''; $(`.f${i} .left`).className = 'left' + (n ? n <= 3 ? ' few' : '' : ' none'); });
-    const now = [g.rev && '革命中', g.back && 'Jバック', g.lock && '縛り ' + [...new Set(g.lock)].map(s => O.SUIT[s]).join(''), g.num && '数字縛り', g.dir < 0 && '逆回り'].filter(Boolean); $('.revo').hidden = !now.length; $('.revo').textContent = now.join('・'); $('.pile').innerHTML = pile.map(c => `<span class="cd${isRed(c)}">${face(c)}</span>`).join(''); mood();
+    const now = [g.rev && '革命中', g.back && 'Jバック', g.lock && '縛り ' + [...new Set(g.lock)].map(s => O.SUIT[s]).join(''), g.num && '数字縛り', g.dir < 0 && '逆回り'].filter(Boolean); $('.revo').hidden = !now.length; $('.revo').textContent = now.join('・'); $('.pile').innerHTML = pile.map(c => `<span class="cd${isRed(c)}">${face(c)}</span>`).join(''); dfPast(pile); mood();
+  }
+  function dfPast(pile) { // 場が流れるまでに出た札を、いまの札の後ろに古い順で並べる。流れたら消す
+    if (!pile.length) m.trail = []; const old = (m.trail || []).slice(0, -1), box = $('.past'), n = old.flat().length; box.style.setProperty('--n', Math.max(1, n - 1)); box.style.setProperty('--k', Math.max(0, old.length - 1));
+    box.innerHTML = old.map(l => l.map((c, i) => `<span class="cd${isRed(c)}${i ? '' : ' top'}">${face(c)}</span>`).join('')).join('');
   }
   function dfHand() { // 自分の手札。強い順に右へ。出せない札は暗くする
     const g = m.g, w = m.mine && g.wait, ok = new Set(m.mine && !w ? D.moves(g.hands[0], g, 1).flat() : []), can = c => w ? w.t !== 'stop' || D.str(c) === 1 : ok.has(c) || D.isJ(c) && ok.has(D.JOKER), way = D.way(g) ? -1 : 1;
@@ -385,7 +389,7 @@
   function dfPut(cards, word = 'パス', x) {
     const g = m.g, s = g.turn, who = dfAt[s], w = g.wait, pile = g.cards; m.mine = false; m.sel = []; m.got = null; acts(''); $('.df').classList.remove('asking'); if (!s) FX.buzz(30);
     const e = D.apply(g, cards, x), wait = D.pause(e, cards), play = cards && (!w || w.t === 'stop');
-    if (play) { S.flip(); did(who, ''); dfLook(cards); $('.pile').classList.toggle('mine', !s); for (const c of $('.pile').children) FX.anim(c, [{ transform: `translateY(${s ? -90 : 90}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' }); }
+    if (play) { S.flip(); did(who, ''); m.trail = [...(m.trail || []), cards]; dfLook(cards); $('.pile').classList.toggle('mine', !s); for (const c of $('.pile').children) FX.anim(c, [{ transform: `translateY(${s ? -90 : 90}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' }); }
     else if (!w) { did(who, word); S.say(); }
     else if (cards) {
       dfLook(pile); if (w.t === 'give') { did(who, `${cards.length}枚渡した`); did(dfAt[w.to], `${cards.length}枚もらった`); if (!w.to) m.got = cards; S.flip(); if (!late()) FX.pass($(`.seat.${who}`), $(`.seat.${dfAt[w.to]}`), cards.length); }
