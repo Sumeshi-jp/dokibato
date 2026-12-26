@@ -155,12 +155,12 @@
   // 戦績。k なしは全体、k ありはそのゲームだけ。メニューの上に右から重なる
   function record(k) {
     const d = document.createElement('dialog'), keys = Object.keys(GAMES), a = Stats.sum(k ? [data[k]] : keys.map(x => data[x])), log = (data.log || []).filter(x => GAMES[x.g] && (!k || x.g === k)).slice(0, k ? 50 : 10), hist = k && data[k].hist || [];
-    const pct = x => x.pct === null ? '—' : `${x.pct}<small>%</small>`, tone = x => x.d > 0 ? 'up' : x.d < 0 ? 'down' : '';
+    const pct = x => `${x.pct}<small>%</small>`, tone = x => x.d > 0 ? 'up' : x.d < 0 ? 'down' : '';
     const rows = () => keys.map(x => { const q = Stats.sum([data[x]]); return `<button class="line more" data-k="${x}"><span>${GAMES[x][0]}<small>${q.n ? `${q.win}勝 ${q.lose}敗　勝率${q.pct}%` : 'まだ対戦なし'}</small></span><em class="num">${num(data[x].rate)}</em></button>`; }).join('');
     const games = log.map(x => `<div class="line"><span>${k ? (x.q ? '途中で抜けた' : x.r > 0 ? '勝ち' : x.r < 0 ? '負け' : '引き分け') : GAMES[x.g][0]}<small>${Stats.when(x.t)}${!k && x.q ? '　途中で抜けた' : ''}</small></span><em class="num ${tone(x)}">${sign(x.d)}</em></div>`).join('');
     d.className = 'menu stat'; d.setAttribute('aria-label', k ? `${GAMES[k][0]}の戦績` : '戦績');
     d.innerHTML = `<div class="top"><button class="nav">戻る</button></div><h2>${k ? GAMES[k][0] : '戦績'}</h2>${k ? '' : `<p class="owner">${myName()}</p>`}
-      <div class="rate"><p><b class="num">${pct(a)}</b><span>勝率</span></p><div><i style="width:${a.pct || 0}%"></i></div><p class="wl"><span>${a.win}勝</span><span>${a.lose}敗</span></p></div>
+      ${a.n ? `<div class="rate"><p><b class="num">${pct(a)}</b><span>勝率</span></p><div><i style="width:${a.pct || 0}%"></i></div><p class="wl"><span>${a.win}勝</span><span>${a.lose}敗</span></p></div>` : '<p class="yet">まだ対戦なし</p>'}
       <div class="group"><div class="line"><span>最高連勝</span><em class="num">${a.best}</em></div>${k ? `<button class="line more" data-rank="${k}"><span>順位</span><em class="num">${place(k)}</em></button>` : `<div class="line"><span>お題の連続クリア</span><em class="num">${Daily.days(data)}日</em></div>`}</div>
       ${k ? `<h3>レートの推移</h3><div class="graph">${hist.length > 1 ? '' : `<p class="none">次の対戦から記録します<b class="num">${num(data[k].rate)}</b></p>`}</div>` : `<h3>ゲーム別</h3><div class="group">${rows()}</div>`}
       <h3>最近の試合</h3>${games ? `<div class="group">${games}</div>` : '<p class="none">まだ記録がありません</p>'}`;
