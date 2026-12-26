@@ -1,0 +1,9 @@
+BGMの出典（すべて CC0 1.0・著作権フリー。2026-12-26 に OpenGameArt.org の配布ページで確認）
+前後の無音を切り、音量をそろえて圧縮した。
+
+home.mp3       Cat caffe（lofi Compilation）  TAD           https://opengameart.org/content/lofi-compilation
+poker.mp3      Bartender（lofi Compilation）  TAD           https://opengameart.org/content/lofi-compilation
+blackjack.mp3  Funked Up                      Joth          https://opengameart.org/content/funked-up
+hilo.mp3       Happy Clappy Loop              OwlishMedia   https://opengameart.org/content/happy-clappy-loop
+bomb.mp3       Insistent                      yd            https://opengameart.org/content/insistent-background-loop
+market.mp3     Funky Menu Loop（長い版）       iamoneabe     https://opengameart.org/content/funky-menu-loop
