@@ -342,7 +342,10 @@
   function dfStart() {
     const all = [m.foe]; while (all.length < 3) { const p = P.find(r, 'daifugo', data.daifugo.rate, m.foe.id); if (!all.some(x => x.id === p.id)) all.push(p); }
     Object.assign(m, { g: D.start(r, D.clean(D.ROOM)), foes: all.map(p => ({ ...p, sk: E.skill(p.rate) })), sel: [], mine: false });
-    dfBoard(bar('ルール')); later(1100, dfTurn);
+    dfBoard(bar('ルール')); dfFirst(700);
+  }
+  function dfFirst(ms) { // 誰の番から始まるかを大きく出してから、最初の番に入る
+    later(ms, () => { const s = m.g.turn, e = document.createElement('i'); e.innerHTML = s ? m.foes[s - 1].name : 'あなた'; bjMark(dfAt[s]); FX.burst(`${e.textContent.replace(/\s+/g, '')} の番から！`, s ? '' : 'up'); live.textContent = `${e.textContent}の番から`; later(1000, dfTurn); });
   }
   function dfBoard(top) {
     app.innerHTML = `${top}<div class="table df"><div class="foes">${m.foes.map((p, i) => `<div class="seat foe f${i}"><p class="nm">${p.name}</p><b class="num fr8">${p.rate === undefined ? '' : num(p.rate)}</b><p class="left"><i></i><b class="num"></b></p><p class="did"></p></div>`).join('')}</div><div class="felt"><p class="revo" hidden>革命中</p><div class="heap"><div class="past" role="group" aria-label="前に出た札"></div><div class="pile"></div></div></div><div class="seat me"><div><p class="nm">${myName()}</p></div><p class="did"></p></div><div class="deck" role="group" aria-label="手札"></div></div><div class="row bottom" id="acts"></div>`;
@@ -350,7 +353,7 @@
   }
   function dfLook(pile = m.g.cards) { // 相手の残り枚数、場の札、革命や縛り
     const g = m.g; m.foes.forEach((p, i) => { const n = g.hands[i + 1].length; $(`.f${i} .left b`).textContent = n || ''; $(`.f${i} .left`).className = 'left' + (n ? n <= 3 ? ' few' : '' : ' none'); });
-    const now = [g.rev && '革命中', g.back && 'Jバック', g.lock && '縛り ' + [...new Set(g.lock)].map(s => O.SUIT[s]).join(''), g.num && '数字縛り', g.dir < 0 && '逆回り'].filter(Boolean); $('.revo').hidden = !now.length; $('.revo').textContent = now.join('・'); $('.pile').innerHTML = pile.map(c => `<span class="cd${isRed(c)}">${face(c)}</span>`).join(''); dfPast(pile); mood();
+    const now = [g.omen && 'オーメン', g.rev && '革命中', g.back && 'Jバック', g.lock && '縛り ' + [...new Set(g.lock)].map(s => O.SUIT[s]).join(''), g.part && '片縛り ' + g.part.map(s => O.SUIT[s]).join(''), g.num && '数字縛り', g.dir < 0 && '逆回り'].filter(Boolean); $('.revo').hidden = !now.length; $('.revo').textContent = now.join('・'); $('.pile').innerHTML = pile.map(c => `<span class="cd${isRed(c)}">${face(c)}</span>`).join(''); dfPast(pile); mood();
   }
   function dfPast(pile) { // 場が流れるまでに出た札を、いまの札の後ろに古い順で並べる。流れたら消す
     if (!pile.length) m.trail = []; const old = (m.trail || []).slice(0, -1), box = $('.past'), n = old.flat().length; box.style.setProperty('--n', Math.max(1, n - 1)); box.style.setProperty('--k', Math.max(0, old.length - 1));
@@ -372,7 +375,7 @@
     const g = m.g, hand = g.hands[0], js = hand.filter(D.isJ), same = [c, ...hand.filter(x => x !== c && D.str(x) === D.str(c))], old = m.sel.filter(x => !D.isJ(x)), sj = m.sel.filter(D.isJ), n = g.field && g.field.n;
     const near = () => { const v = old.map(D.str), s = D.str(c), gap = js.length + 1, mates = old.filter(x => (x & 3) === (c & 3)); return g.rule.run && !n && mates.length && !v.includes(s) && s >= Math.min(...v) - gap && s <= Math.max(...v) + gap ? mates : null; }; // 階段：同じマークの近い数字なら、足していく
     if (m.sel.includes(c)) m.sel = m.sel.filter(x => x !== c);
-    else if (n && (g.lock || g.field.run)) { const l = D.moves(hand, g, 1).filter(x => x.includes(D.isJ(c) ? D.JOKER : c) || D.isJ(c) && x.some(D.isJ)); m.sel = l.sort((a, b) => a.filter(D.isJ).length - b.filter(D.isJ).length)[0] || [c]; }
+    else if (n && (g.lock || g.part || g.field.run)) { const l = D.moves(hand, g, 1).filter(x => x.includes(D.isJ(c) ? D.JOKER : c) || D.isJ(c) && x.some(D.isJ)); m.sel = l.sort((a, b) => a.filter(D.isJ).length - b.filter(D.isJ).length)[0] || [c]; }
     else if (D.isJ(c)) m.sel = n && m.sel.length >= n ? [...m.sel.slice(0, n - 1), c] : [...m.sel, c];
     else if (old.length && D.str(old[0]) === D.str(c) && new Set(old.map(D.str)).size === 1) m.sel = n && m.sel.length >= n ? [...m.sel.slice(1), c] : [...m.sel, c];
     else if (near()) m.sel = [...near(), c, ...sj];
@@ -432,14 +435,20 @@
   }
   function frOut(notice) { history.replaceState(null, '', location.pathname + location.search); data.notice = notice || null; gate(); }
   const FRIEND = ['daifugo', 'blackjack', 'poker']; // 部屋で選べるゲーム
-  function frLobby() {
-    stop(); const R = Friend.room; if (!R) return frOut(); m = { game: R.rule.g, friend: {}, lobby: true }; app.className = 'play';
-    app.innerHTML = `${frBar('')}<h2 class="lob">友達と遊ぶ</h2><button class="go" data-a="invite">招待URLを送る</button><div class="games" role="group" aria-label="ゲーム">${FRIEND.map(k => `<button data-a="frgame" data-g="${k}">${GAMES[k][0]}</button>`).join('')}</div><ol class="seats group"></ol><div class="group"><label class="line me-name"><span>名前</span><input id="frname" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="名無し" value="${esc(data.name)}"></label></div><div class="group"><button class="line set more" data-a="rules" aria-haspopup="dialog"><span>大富豪のルール</span><em></em></button></div><div class="bottom">${R.mine ? '<button class="lime go" data-a="frstart">始める</button>' : '<p class="wait"></p>'}</div>`;
-    const i = $('#frname'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { data.name = i.value.trim().slice(0, 8); save(); Friend.rename(data.name || '名無し'); }; frRoom(); frRule();
+  function frLobby() { // 部屋。友達が入るまでは待つ画面、入ったらゲームを選ぶ画面に変わる。選ぶのはホスト（部屋を作った人）
+    stop(); const R = Friend.room; if (!R) return frOut(); const typed = $('#frname'), name = typed ? typed.value : data.name, ready = Friend.people().filter(p => p.on).length > 1; m = { game: R.rule.g, friend: {}, lobby: true, ready }; app.className = 'play';
+    const games = `<div class="tiles frt">${FRIEND.map(k => `<button class="tile ${k}" data-a="frpick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span>${Friend.seats(k)}人</span></button>`).join('')}</div>`, set = '<div class="group ruler"><button class="line set more" data-a="rules" aria-haspopup="dialog"><span>大富豪のルール</span><em></em></button></div>', who = `<ol class="seats group"></ol><div class="group"><label class="line me-name"><span>名前</span><input id="frname" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="名無し" value="${esc(name)}"></label></div>`, invite = `<button class="go${ready ? '' : ' lime'}" data-a="invite">招待URLを送る</button>`;
+    app.innerHTML = `${frBar('')}<h2 class="lob">${!ready ? '友達を待っています' : R.mine ? 'ゲームを選ぶ' : 'ホストが選んでいます'}</h2><p class="wait lost" hidden></p>${ready ? games + (R.mine ? '' : set) + who + invite : invite + who + games}`; live.textContent = $('.lob').textContent;
+    const i = $('#frname'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { data.name = i.value.trim().slice(0, 8); save(); Friend.rename(data.name || '名無し'); }; if (name !== data.name) i.onchange(); frRoom(); frRule();
+  }
+  function frPick(k) { // ホストがゲームを押すと、下から「始める」が出る。大富豪はここでルールも選べる
+    Friend.setRule('g', k); const d = document.createElement('dialog'), need = Friend.seats(k), n = Friend.people().filter(p => p.on).length; d.className = `choose ${k}`; d.setAttribute('aria-label', GAMES[k][0]);
+    d.innerHTML = `<div class="who"><h2>${GAMES[k][0]}</h2></div>${k === 'daifugo' ? '<button class="rank set" data-a="rules" aria-haspopup="dialog"><span>ルールを選ぶ</span><em></em></button>' : ''}${n < need ? `<p class="sub">空いた${need - n}席にはボットが入ります</p>` : ''}<button class="lime go" data-a="frstart">始める</button>`;
+    app.append(d); d.addEventListener('click', e => { if (e.target !== d) return; const q = d.getBoundingClientRect(); if (e.clientY < q.top || e.clientX < q.left || e.clientX > q.right) { e.stopPropagation(); d.close(); } }); d.onclose = () => { d.remove(); frRoom(); }; frRule(); d.showModal(); d.querySelector('.go').focus({ focusVisible: false });
   }
   function frRules() { // ルール設定。右から重なる1枚の画面で、「禁止上がり」はさらに奥へ進む。変えられるのは部屋を作った人だけ
     const d = document.createElement('dialog'), sw = ([k, name]) => `<button class="cell" role="switch" data-k="${k}"><span>${name}</span><i class="sw"></i></button>`, nav = (x, name) => `<button class="nav" data-x="${x}">${name}</button>`; d.className = 'page'; d.setAttribute('aria-label', 'ルール設定');
-    d.innerHTML = `<section class="pane">${nav('close', '部屋')}<h1>ルール設定</h1><h2>カード</h2><div class="group"><div class="cell"><span>ジョーカー</span><span class="seg" role="group" aria-label="ジョーカー">${[0, 1, 2].map(v => `<button data-k="joker" data-v="${v}">${v}枚</button>`).join('')}</span></div></div>${D.SECTIONS.map(([name, a, b]) => `<h2>${name}</h2><div class="group">${D.RULES.slice(a, b).map(sw).join('')}</div>`).join('')}<h2>上がり</h2><div class="group"><button class="cell more" data-x="ban"><span>禁止上がり</span><em></em></button></div></section>
+    d.innerHTML = `<section class="pane">${nav('close', '戻る')}<h1>ルール設定</h1><h2>カード</h2><div class="group"><div class="cell"><span>ジョーカー</span><span class="seg" role="group" aria-label="ジョーカー">${[0, 1, 2].map(v => `<button data-k="joker" data-v="${v}">${v}枚</button>`).join('')}</span></div>${sw(D.RULES.find(x => x[0] === 'jk'))}</div>${D.SECTIONS.map(([name, a, b]) => `<h2>${name}</h2><div class="group">${D.RULES.slice(a, b).map(sw).join('')}</div>`).join('')}<h2>上がり</h2><div class="group"><button class="cell more" data-x="ban"><span>禁止上がり</span><em></em></button></div></section>
       <section class="pane" hidden>${nav('back', 'ルール設定')}<h1>禁止上がり</h1><h2>上がれない札</h2><div class="group">${D.BANS.map(([name], i) => `<button class="cell check" role="checkbox" data-b="${i}"><span>${name}</span></button>`).join('')}</div></section>`;
     app.append(d); const [main, ban] = d.querySelectorAll('.pane'); let at = 0, busy = false;
     const go = x => { S.tap(); if (x) at = d.scrollTop; main.hidden = x; ban.hidden = !x; d.scrollTop = x ? 0 : at; d.setAttribute('aria-label', x ? '禁止上がり' : 'ルール設定'); d.querySelector(x ? '[data-x=back]' : '[data-x=ban]').focus({ focusVisible: false, preventScroll: true }); }, shut = () => { if (busy) return; busy = true; d.classList.add('out'); setTimeout(() => d.close(), 180); };
@@ -451,7 +460,7 @@
   }
   function frRule() { // 今の設定を画面に出す
     const R = Friend.room; if (!R || !m || !m.lobby) return; const on = D.RULES.filter(([k]) => R.rule[k]).length, ban = D.BANS.filter((_, i) => R.rule.ban >> i & 1).length;
-    if ($('.set')) { m.game = R.rule.g; $('.set').closest('.group').hidden = m.game !== 'daifugo'; app.querySelectorAll('.games button').forEach(b => { const y = b.dataset.g === m.game; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); b.disabled = !R.mine; }); $('.set em').textContent = on + '種類'; frRoom(); }
+    m.game = R.rule.g; app.querySelectorAll('.set em').forEach(e => { e.textContent = on + '種類'; }); if ($('.ruler')) $('.ruler').hidden = m.game !== 'daifugo'; frRoom();
     app.querySelectorAll('.page [role=switch]').forEach(b => { b.setAttribute('aria-checked', !!R.rule[b.dataset.k]); b.disabled = !R.mine; }); app.querySelectorAll('.page .seg button').forEach(b => { const y = R.rule.joker === +b.dataset.v; b.classList.toggle('on', y); b.setAttribute('aria-pressed', y); b.disabled = !R.mine; });
     app.querySelectorAll('.page .check').forEach(b => { b.setAttribute('aria-checked', !!(R.rule.ban >> b.dataset.b & 1)); b.disabled = !R.mine; }); if ($('.page .more em')) $('.page .more em').textContent = ban ? ban + '種類' : 'なし';
   }
@@ -472,9 +481,9 @@
   function frRoom() { // 誰がいるか、つながっているかを画面に出す
     const R = Friend.room; if (!R || !m || !m.friend) return; if ($('[data-a=stamps]')) { $('[data-a=stamps]').hidden = !R.say; $('.bar > .sub').hidden = R.say; } const hostOn = R.guests[R.host] && R.guests[R.host].on, lost = R.online === false ? '電波が切れています' : hostOn === false ? '部屋を作った人を待っています' : '';
     if (m.lobby && $('.seats')) {
-      const l = Friend.people().filter(p => p.on).slice(0, 4), many = R.rule.g === 'poker' && l.length > 2, go = $('[data-a=frstart]'); if (go) { off(go, many); go.textContent = many ? 'ポーカーは2人まで' : '始める'; }
-      $('.seats').innerHTML = Array.from({ length: Math.max(l.length, Friend.seats(R.rule.g)) }, (_, i) => i).map(i => l[i] ? `<li><b>${esc(String(l[i].name))}</b><span>${l[i].u === R.uid ? '自分' : ''}</span></li>` : '<li class="none">空き<span>ボットが入ります</span></li>').join('');
-      if ($('.bottom .wait')) $('.bottom .wait').textContent = lost || '始まるのを待っています';
+      const l = Friend.people().filter(p => p.on).slice(0, 4), ready = l.length > 1; if (m.ready !== ready && !$('dialog[open]')) return frLobby();
+      app.querySelectorAll('.frt .tile').forEach(b => { const k = b.dataset.g, many = k === 'poker' && l.length > 2; b.disabled = !ready || !R.mine || many; b.classList.toggle('on', ready && !R.mine && k === R.rule.g); b.querySelector('span').textContent = many ? '2人まで' : Friend.seats(k) + '人'; });
+      $('.seats').innerHTML = l.map(p => `<li><b>${esc(String(p.name))}</b><span>${[p.u === R.host && 'ホスト', p.u === R.uid && '自分'].filter(Boolean).join('・')}</span></li>`).join(''); $('.play > [data-a=invite], [data-a=invite]').hidden = l.length > 3; $('.lost').hidden = !lost; $('.lost').textContent = lost;
     } else if (m.foes && $('.offline')) { $('.offline').textContent = lost; m.foes.forEach((p, i) => $(m.game === 'poker' ? '.seat.foe' : `.f${i}`).classList.toggle('away', !!p.u && !(R.guests[p.u] && R.guests[p.u].on))); }
   }
   function frGame(x) { // 配られた。席は、自分が 0 になるように回す
@@ -482,7 +491,7 @@
     const foes = x.seats.slice(1).map((_, i) => ({ name: esc(String(x.seats[at(i + 1)].name)), u: x.seats[at(i + 1)].u })), turn = (x.turn - x.me + N4) % N4; m = { game: x.g, friend: { k: x.k, n: 0 }, seat: x.me, foes }; app.className = 'play'; BGM.play(x.g); FX.kit(x.g);
     if (x.g === 'poker') { Object.assign(m, { foe: foes[0], meC: x.hand.slice(), botC: [-1, -1], board: [], first: turn ? 'bot' : 'me', st: -1, put: { me: 1, bot: 1 }, bets: { me: 0, bot: 0 } }); pokerBoard(frBar('役'), ''); }
     else if (x.g === 'blackjack') { foes.forEach((p, i) => Object.assign(p, { key: 'deg'[i], at: 'f' + i, cards: [] })); Object.assign(m, { deck: [x.hand[0], -1, -1, -1, x.field[0]], field: [], mine: [], foeC: foes[0].cards, foeD: foes[1].cards, foeE: foes[2].cards, turn: false, done: false, now4: turn, out: [false, false, false, false] }); bjBoard(frBar()); later(1600, () => { const nat = J.natural(full(m.mine)); if (nat) FX.burst(NAT, 'up'); later(nat ? 900 : 0, bjNet); }); }
-    else { Object.assign(m, { sel: [], mine: false, g: D.blank([0, 1, 2, 3].map(i => i ? Array(x.counts[at(i)]).fill(-1) : x.hand.slice()), turn, x.rule, x.champ >= 0 ? (x.champ - x.me + 4) % 4 : -1) }); dfBoard(frBar()); later(1100, dfTurn); }
+    else { Object.assign(m, { sel: [], mine: false, g: D.blank([0, 1, 2, 3].map(i => i ? Array(x.counts[at(i)]).fill(-1) : x.hand.slice()), turn, x.rule, x.champ >= 0 ? (x.champ - x.me + 4) % 4 : -1) }); if (x.got) m.got = x.got; dfBoard(frBar()); if (x.got) { did('me', `${x.got.length}枚もらった`); FX.burst('カード交換'); } dfFirst(x.got ? 1900 : 700); }
     $('.felt').insertAdjacentHTML('beforeend', '<p class="offline"></p>'); frRoom();
   }
   const frSeat = i => (i - m.seat + 4) % 4;
@@ -498,7 +507,7 @@
   }
   function frEnd(pay, title, note) {
     stop(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later((pay > 0 && victory()) || 700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
-    e.innerHTML = `<h1>${title}</h1><div class="note2 big">${note}</div><div class="row"><button data-a="lobby">部屋に戻る</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay < 0) S.lose();
+    e.innerHTML = `<h1>${title}</h1><div class="note2 big">${note}</div><div class="row"><button data-a="lobby">${R && R.mine ? 'ゲームを選ぶ' : '部屋に戻る'}</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay < 0) S.lose(); if (R && !R.mine) later(9000, () => { if (Friend.room) frLobby(); }); // 友達は、少したつと部屋の画面へ自動で戻る
   }
   Friend.on((type, x) => {
     if (type === 'closed') return m && m.friend && frOut('部屋が終わりました'); if (type === 'game') return frGame(x); if (type === 'say') return m && m.friend && frSaid(x); if (type === 'room') return frRoom(); if (type === 'rule') return frRule();
@@ -640,10 +649,10 @@
     if (!b || b.getAttribute('aria-disabled') === 'true') return; const a = b.dataset.a;
     if (!['raise', 'pass', 'pos'].includes(a)) S.tap();
     if (a === 'home' || a === 'solo') { home(); scrollTo(0, 0); } else if (a === 'gate') gate(); else if (a === 'menu') menu(); else if (a === 'start') start(b.dataset.g);
-    else if (a === 'friend') frOpen(); else if (a === 'rules') frRules(); else if (a === 'frgame') Friend.setRule('g', b.dataset.g); else if (a === 'lobby') { if (Friend.room) frLobby(); else frOut(); }
+    else if (a === 'friend') frOpen(); else if (a === 'rules') frRules(); else if (a === 'frpick') frPick(b.dataset.g); else if (a === 'lobby') { if (Friend.room) frLobby(); else frOut(); }
     else if (a === 'frstart') { if (b.dataset.busy) return; b.dataset.busy = 1; Friend.start([0, 1, 2].map(() => P.names()[Math.floor(Math.random() * P.N)])).catch(() => { delete b.dataset.busy; }); }
     else if (a === 'leave') { if (Friend.room && Friend.room.mine && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '部屋を終わる'; b.classList.add('sure'); return; } Friend.leave(); frOut(); }
-    else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = '招待URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキバト', text: '大富豪しよう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
+    else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = '招待URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキバト', text: '一緒に遊ぼう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
     else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
     else if (a === 'pick') choose(b.dataset.g); else if (a === 'rank') ranking(b.dataset.g);
     else if (a === 'bet') { data[b.dataset.g].bet = +b.dataset.i; save(); const c = b.closest('.bets'); c.querySelectorAll('[data-a="bet"]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }

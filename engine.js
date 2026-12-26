@@ -155,13 +155,14 @@
   const daifugo = {
     JOKER: 52, // 2枚目のジョーカーは53
     PAY: [1, .5, -.5, -1], NAMES: ['大富豪', '富豪', '貧民', '大貧民'],
-    BASE: { joker: 1, eight: 1, rev: 1, ban: 0 },
-    ROOM: { joker: 1, run: 1, lock: 1, num: 1, geki: 1, eight: 1, back: 1, rev: 1, spade: 1, seven: 1, ten: 1, bomb: 1, ban: 7 },
+    BASE: { joker: 1, eight: 1, rev: 1, jk: 1, ban: 0 },
+    ROOM: { joker: 1, run: 1, lock: 1, num: 1, geki: 1, eight: 1, back: 1, rev: 1, spade: 1, seven: 1, ten: 1, bomb: 1, skip5: 1, jk: 1, ban: 7 },
     // 並び順は保存の形（rulePack）に使うので、足すときは最後に足す
     RULES: [['run', '階段', '同じマークの続き数字を3枚以上'], ['lock', 'マーク縛り', '同じマークが続くと、そのマークだけ'], ['num', '数字縛り', '数字が続くと、次の数字だけ'], ['geki', '激シバ', 'マークと数字の両方で縛る'],
       ['eight', '8切り', '場が流れる'], ['back', 'Jバック', '流れるまで強さが逆'], ['rev', '革命', '4枚以上で強さが逆'], ['spade', 'スペ3返し', '♠3が1枚のジョーカーに勝つ'], ['seven', '7渡し', '出した枚数を次の人に渡す'], ['ten', '10捨て', '出した枚数を捨てる'], ['bomb', '12ボンバー', 'Qの枚数だけ数字を選び、全員が捨てる'],
-      ['skip5', '5スキップ', '出した枚数の人を飛ばす'], ['skip13', '13スキップ', 'Kの枚数の人を飛ばす'], ['turn', 'リバース', '9で回る向きが逆'], ['roku', 'ろくろ首', '6を2枚で場が流れる'], ['kyu', '救急車', '9を2枚で場が流れる'], ['suna', '砂嵐', '3を3枚はどの3枚にも勝ち、場が流れる'], ['stop4', '4止め', '8切りを同じ枚数の4で止める'], ['revive', '死者蘇生', '4を出すと、下の札をもらう'], ['fall', '都落ち', '大富豪が次に1位を逃すと最下位']],
-    SECTIONS: [['出し方', 0, 4], ['効果', 4, 11], ['追加ルール', 11, 20]],
+      ['skip5', '5スキップ', '出した枚数の人を飛ばす'], ['skip13', '13スキップ', 'Kの枚数の人を飛ばす'], ['turn', 'リバース', '9で回る向きが逆'], ['roku', 'ろくろ首', '6を2枚で場が流れる'], ['kyu', '救急車', '9を2枚で場が流れる'], ['suna', '砂嵐', '3を3枚はどの3枚にも勝ち、場が流れる'], ['stop4', '4止め', '8切りを同じ枚数の4で止める'], ['revive', '死者蘇生', '4を出すと、下の札をもらう'], ['fall', '都落ち', '大富豪が次に1位を逃すと最下位'],
+      ['kata', '片縛り', '2枚以上で、同じだったマークだけを縛る'], ['nana', 'ナナサン革命', '7を3枚で革命'], ['coup', 'クーデター', '9を3枚で革命'], ['omen', 'オーメン', '6を3枚で革命。そのあと革命は起きない'], ['dia3', '♦3スタート', '♦3を持つ人から始める'], ['swap', 'カード交換', '次の試合から、大貧民と大富豪が2枚、貧民と富豪が1枚を交換'], ['jk', 'ジョーカーの効果', '革命や7渡しなどの枚数に、ジョーカーも数える']],
+    SECTIONS: [['出し方', 0, 4], ['効果', 4, 11], ['追加ルール', 11, 21], ['革命と配り方', 21, 26]],
     BANS: [['ジョーカー', c => c >= 52], ['2', c => c >= 0 && c < 52 && ((c >> 2) + 12) % 13 === 12], ['3', c => c >> 2 === 1], ['8', c => c >> 2 === 6], ['J', c => c >> 2 === 9], ['スペードの3', c => c === 4]],
     pack(rule) { return { joker: rule.joker, on: this.RULES.reduce((a, [k], i) => a | (rule[k] ? 1 << i : 0), 0), ban: rule.ban }; }, // 送るときの短い形
     clean(v) { // 届いた設定は、知っている項目だけ使う
@@ -183,8 +184,14 @@
       const k = this.kind(cards, g), f = g.field; if (!k) return false; if (!f) return true; if (k.n !== f.n) return false; if (this.storm(cards, g)) return true;
       if (f.v === 13) return !!g.rule.spade && k.n === 1 && cards[0] === 4; // ジョーカーに勝てるのは♠3だけ
       if (g.lock) { const s = cards.filter(c => c < 52).map(c => c & 3); if (!s.every(x => g.lock.includes(x))) return false; }
+      if (g.part) { const s = cards.filter(c => c < 52).map(c => c & 3); if (g.part.filter(x => !s.includes(x)).length > cards.length - s.length) return false; } // 片縛り：決まったマークを必ず入れる（ジョーカーで代用できる）
       if (g.num && !k.run && k.v < 13 && k.v !== f.v + (this.way(g) ? -1 : 1)) return false;
       return k.v === 13 || (this.way(g) ? k.v < f.v : k.v > f.v);
+    },
+    power: (cards, g) => g.rule.jk ? cards.length : cards.filter(c => c < 52).length, // 効果に数える枚数
+    flips(cards, k, g) { // 革命が起きるなら、その名前
+      const R = g.rule, n = this.power(cards, g), three = k.run || n !== 3 || k.n !== 3 ? '' : R.omen && k.v === 3 ? 'オーメン' : R.nana && k.v === 4 ? 'ナナサン革命' : R.coup && k.v === 6 ? 'クーデター' : '';
+      return g.omen ? '' : three || (R.rev && n >= 4 ? g.rev ? '革命返し' : '革命' : '');
     },
     // 今の番の人の手として正しいか。g.wait があるときは、7渡しなどで選ぶもの（bomb は数字、ほかは札）
     legal(g, c) {
@@ -194,7 +201,7 @@
     },
     // 今出せる組をすべて。all でなければ、マーク違いは1つにまとめる（縛りがあるときは分ける）
     moves(hand, g, all) {
-      const f = g.field, by = new Map(), js = hand.filter(c => c >= 52), out = []; all = all || g.rule.lock || g.rule.geki; for (const c of hand) if (c < 52) { const v = this.str(c); by.has(v) ? by.get(v).push(c) : by.set(v, [c]); }
+      const f = g.field, by = new Map(), js = hand.filter(c => c >= 52), out = []; all = all || g.rule.lock || g.rule.geki || g.rule.kata; for (const c of hand) if (c < 52) { const v = this.str(c); by.has(v) ? by.get(v).push(c) : by.set(v, [c]); }
       if (!(f && f.run)) {
         for (const a of by.values()) for (let b = 1; b < 1 << a.length; b++) { const p = a.filter((c, i) => b >> i & 1); if (!all && p[p.length - 1] !== a[p.length - 1]) continue; for (let j = 0; j <= js.length; j++) if (!f || p.length + j === f.n) out.push([...p, ...js.slice(0, j)]); }
         for (let j = 1; j <= js.length; j++) if (!f || j === f.n) out.push(js.slice(0, j));
@@ -203,11 +210,13 @@
       return out.filter(x => this.beats(x, g));
     },
     // dir＝回る向き、low＝下から決まった人（反則・都落ち）、wait＝7渡しなどで選んでいる途中
-    blank: (hands, turn, rule, champ = -1) => ({ hands, rule, champ, fallen: -1, field: null, cards: [], lock: null, num: false, back: false, owner: -1, turn, dir: 1, rev: false, passed: [false, false, false, false], out: [], low: [], wait: null, over: false }),
-    start(r, rule = this.BASE, champ = -1) {
+    blank: (hands, turn, rule, champ = -1) => ({ hands, rule, champ, fallen: -1, field: null, cards: [], lock: null, part: null, omen: false, num: false, back: false, owner: -1, turn, dir: 1, rev: false, passed: [false, false, false, false], out: [], low: [], wait: null, over: false }),
+    // last＝前の試合の順位（席の番号を1位から）。カード交換で使う
+    start(r, rule = this.BASE, champ = -1, last = null) {
       const n = 52 + rule.joker, d = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [d[i], d[k]] = [d[k], d[i]]; }
-      const hands = [[], [], [], []], from = Math.floor(r() * 4); d.forEach((c, i) => hands[(i + from) % 4].push(c)); for (const h of hands) h.sort((a, b) => this.str(a) - this.str(b) || a - b);
-      return this.blank(hands, Math.floor(r() * 4), rule, champ);
+      const hands = [[], [], [], []], from = Math.floor(r() * 4); d.forEach((c, i) => hands[(i + from) % 4].push(c)); const tidy = () => { for (const h of hands) h.sort((a, b) => this.str(a) - this.str(b) || a - b); }; tidy(); let got = null;
+      if (rule.swap && last && last.length === 4) { got = [[], [], [], []]; for (const [up, down, n] of [[last[0], last[3], 2], [last[1], last[2], 1]]) { got[up] = hands[down].splice(-n); got[down] = hands[up].splice(0, n); hands[up].push(...got[up]); hands[down].push(...got[down]); } tidy(); } // 下の人は強い札を、上の人は弱い札を渡す
+      const g = this.blank(hands, rule.dia3 ? hands.findIndex(h => h.includes(6)) : Math.floor(r() * 4), rule, champ); if (got) g.got = got; return g;
     },
     // 今の番の人の手を進める（null はパス）。何が起きたかを返す
     // x は友達戦で部屋の主から届くもの：q＝4止めを聞く席、b＝12ボンバーで捨てた札。友達の端末では、ほかの人の札は -1
@@ -223,7 +232,7 @@
       const over = () => { const l = [0, 1, 2, 3].filter(live); if (l.length > 1) return false; g.out.push(...l, ...g.low.slice().reverse()); g.wait = null; g.over = true; return true; };
       const go = (clear, skip) => { // 次の番の人へ。誰も出せなければ場を流す
         let to = -1; if (!clear) for (let k = 1; k <= 4; k++) { const i = at(k); if (i === g.owner) break; if (live(i) && !g.passed[i]) { if (skip-- > 0) continue; to = i; break; } }
-        if (to < 0) { ev.clear = true; g.field = g.lock = null; g.num = g.back = false; g.cards = []; g.passed = [false, false, false, false]; to = g.owner; while (!live(to)) to = (to + g.dir + 4) % 4; }
+        if (to < 0) { ev.clear = true; g.field = g.lock = g.part = null; g.num = g.back = false; g.cards = []; g.passed = [false, false, false, false]; to = g.owner; while (!live(to)) to = (to + g.dir + 4) % 4; }
         g.turn = to; return ev;
       };
       if (g.wait) {
@@ -243,16 +252,17 @@
         const a = !!suits(cards) && suits(cards) === suits(old), b = v >= 0 && v < 13 && v === f.v + (down ? -1 : 1), both = R.geki && a && b, was = [g.lock, g.num];
         if ((R.lock && a || both) && !g.lock) g.lock = cards.map(c => c & 3); if ((R.num && b || both) && !g.num) g.num = true;
         if (g.lock !== was[0] || g.num !== was[1]) { ev.lock = true; ev.words.push(both ? '激シバ' : g.lock !== was[0] ? 'マーク縛り' : '数字縛り'); }
+        if (R.kata && !g.lock && !g.part && !k.run && k.n > 1 && suits(cards) && suits(old)) { const p = cards.map(c => c & 3).filter(x => old.some(c => (c & 3) === x)); if (p.length) { g.part = p; ev.lock = true; ev.words.push('片縛り'); } }
       }
-      const bad = this.foul(cards, g); g.field = k; g.cards = cards; g.owner = s; take(s, cards); let skip = 0, clear = ev.spade;
-      if (ev.spade) ev.words.push('スペ3返し'); if (R.rev && cards.length >= 4) { g.rev = !g.rev; ev.rev = true; ev.words.unshift(g.rev ? '革命' : '革命返し'); }
+      const bad = this.foul(cards, g); g.field = k; g.cards = cards; g.owner = s; take(s, cards); let skip = 0, clear = ev.spade; const pw = this.power(cards, g);
+      if (ev.spade) ev.words.push('スペ3返し'); const flip = this.flips(cards, k, g); if (flip) { g.rev = !g.rev; ev.rev = true; ev.words.unshift(flip); if (flip === 'オーメン') g.omen = true; }
       if (R.back && v === 8) { g.back = !g.back; ev.back = true; ev.words.push('Jバック'); } if (R.eight && v === 5) { ev.eight = clear = true; ev.words.push('8切り'); }
-      if (storm && v === 0) { clear = true; ev.words.push('砂嵐'); } if (R.roku && v === 3 && k.n === 2) { clear = true; ev.words.push('ろくろ首'); } if (R.kyu && v === 6 && k.n === 2) { clear = true; ev.words.push('救急車'); }
-      if (R.turn && v === 6) { g.dir = -g.dir; ev.words.push('リバース'); } if (R.skip5 && v === 2) { skip = k.n; ev.words.push('5スキップ'); } if (R.skip13 && v === 10) { skip = k.n; ev.words.push('13スキップ'); }
+      if (storm && v === 0) { clear = true; ev.words.push('砂嵐'); } if (R.roku && v === 3 && k.n === 2 && pw === 2) { clear = true; ev.words.push('ろくろ首'); } if (R.kyu && v === 6 && k.n === 2 && pw === 2) { clear = true; ev.words.push('救急車'); }
+      if (R.turn && v === 6) { g.dir = -g.dir; ev.words.push('リバース'); } if (R.skip5 && v === 2) { skip = pw; ev.words.push('5スキップ'); } if (R.skip13 && v === 10) { skip = pw; ev.words.push('13スキップ'); }
       if (!live(s)) { gone(s, bad); if (bad) ev.words.unshift('反則上がり'); return over() ? ev : go(clear, skip); } // 上がったときは、7渡しなどは働かない
       if (R.revive && v === 1 && old.length) { g.hands[s] = g.hands[s].concat(old); ev.words.push('死者蘇生'); }
       const t = R.seven && v === 4 ? 'give' : R.ten && v === 7 ? 'drop' : R.bomb && v === 9 ? 'bomb' : '';
-      if (t) { let to = s; do to = (to + g.dir + 4) % 4; while (!live(to)); g.wait = { t, n: t === 'bomb' ? k.n : Math.min(k.n, g.hands[s].length), to, clear, skip }; ev.words.push({ give: '7渡し', drop: '10捨て', bomb: '12ボンバー' }[t]); return ev; }
+      if (t) { let to = s; do to = (to + g.dir + 4) % 4; while (!live(to)); g.wait = { t, n: t === 'bomb' ? pw : Math.min(pw, g.hands[s].length), to, clear, skip }; ev.words.push({ give: '7渡し', drop: '10捨て', bomb: '12ボンバー' }[t]); return ev; }
       if (ev.eight && R.stop4) { const q = x.q || [1, 2, 3].map(at).filter(i => g.hands[i].filter(c => c >= 0 && this.str(c) === 1).length >= k.n); if (q.length) { ev.q = q; g.wait = { t: 'stop', n: k.n, seats: q }; g.turn = q[0]; return ev; } }
       return go(clear, skip);
     },
@@ -278,7 +288,7 @@
       const R = g.rule, down = this.way(g), now = this.worth(hand, g.rev, R.eight), foes = g.hands.filter((h, i) => i !== s && h.length).map(h => h.length), near = Math.min(...foes); let best = null, top = -9;
       for (const c of list) {
         const rest = hand.filter(x => !c.includes(x)); if (!rest.length) return c;
-        const rev = R.rev && c.length >= 4 ? !g.rev : g.rev, k = this.kind(c, g), x = k.v === 13 ? 1 : (down ? 12 - k.v : k.v) / 12, groups = new Set(rest.map(this.str)).size;
+        const k = this.kind(c, g), rev = this.flips(c, k, g) ? !g.rev : g.rev, x = k.v === 13 ? 1 : (down ? 12 - k.v : k.v) / 12, groups = new Set(rest.map(this.str)).size;
         let v = this.worth(rest, rev, R.eight) - now + .04 * c.length; if (groups === 1 && (x > .9 || (R.eight && !k.run && k.v === 5))) v += 2; // 次で上がれるなら、強い札で場を取る
         if (R.ban && rest.every(z => this.isBan(z, g))) v -= 3; // 上がれない札だけを残さない
         if (!k.run && (R.seven && k.v === 4 || R.ten && k.v === 7)) v += .5 * c.length;
@@ -300,10 +310,12 @@
       }
       return this.list = out;
     },
-    // そのゲームの全員のレート。多くは1000前後で、上も下も少しだけ遠くまで広がる。日ごとに少し動く
+    // そのゲームの全員のレート。真ん中は1000。1万位が1500くらい、1位が5000くらいになるように上だけ遠くまで広げる。日ごとに少し動く
     table(game, day = this.day()) {
       const key = game + day; if (this.cache[key]) return this.cache[key]; const r = rng(7919 * (this.GAMES.indexOf(game) + 1)), rate = new Int32Array(this.N), order = new Uint32Array(this.N);
-      for (let i = 0; i < this.N; i++) { const z = Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r()); rate[i] = Math.round(1000 + 450 * (z + .15 * z * Math.abs(z)) + 30 * Math.sin(i * 1.7 + day * .9)); order[i] = i; }
+      const zs = new Float64Array(this.N); let hi = 0; for (let i = 0; i < this.N; i++) { zs[i] = Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r()); hi = Math.max(hi, zs[i]); }
+      const q = .8416, b = (4000 / hi - 500 / q) / (hi * hi - q * q), a = 500 / q - b * q * q; // 上から2割（q）で+500、いちばん上（hi）で+4000を通る曲線
+      for (let i = 0; i < this.N; i++) { const z = zs[i]; rate[i] = Math.round(1000 + (z > 0 ? z * (a + b * z * z) : 450 * (z - .15 * z * z)) + 30 * Math.sin(i * 1.7 + day * .9)); order[i] = i; }
       order.sort((a, b) => rate[b] - rate[a] || a - b); return this.cache[key] = { rate, order };
     },
     above(game, rate) { const { rate: v, order: o } = this.table(game); let a = 0, b = this.N; while (a < b) { const c = (a + b) >> 1; if (v[o[c]] > rate) a = c + 1; else b = c; } return a; }, // 自分より上の人数

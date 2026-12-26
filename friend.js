@@ -3,7 +3,7 @@
 const Friend = (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js', URL_DB = 'https://rate-battle-default-rtdb.asia-southeast1.firebasedatabase.app';
-  const D = RateEngine.daifugo, RKEY = 'rate-battle-rule2', OLD = 'rate-battle-room', AWAY = 8000;
+  const D = RateEngine.daifugo, RKEY = 'rate-battle-rule3', OLD = 'rate-battle-room', AWAY = 8000;
   const WORDS = ['ナイス', 'うまい', 'まじか', 'やられた', 'はやく', 'もう1回'];
   let d = null, db = null, uid = '', s = null, T = null, tell = () => {};
   async function connect() { const [x, me] = await Promise.all([import(SDK), RateNet.account()]); d = x; uid = me.user.uid; db = db || d.getDatabase(me.app, URL_DB); d.goOnline(db); }
@@ -35,7 +35,7 @@ const Friend = (function () {
     on('game', v => { s.game = read(v); ready(); });
     if (s.mine) { on('move', v => { s.moves = v || {}; if (T) watch(); }); await resume(); }
   }
-  function ready() { const g = s.game; if (!g || s.shown === g.k) return; const seat = g.seats.findIndex(p => p.u === uid); if (seat >= 0 && (!s.hand || s.hand.k !== g.k)) return; s.shown = g.k; tell('game', { ...g, g: Object.hasOwn(G, g.g) ? g.g : 'daifugo', rule: clean(g.rule), me: seat, hand: seat >= 0 ? s.hand.h : null }); }
+  function ready() { const g = s.game; if (!g || s.shown === g.k) return; const seat = g.seats.findIndex(p => p.u === uid); if (seat >= 0 && (!s.hand || s.hand.k !== g.k)) return; s.shown = g.k; tell('game', { ...g, g: Object.hasOwn(G, g.g) ? g.g : 'daifugo', rule: clean(g.rule), me: seat, hand: seat >= 0 ? s.hand.h : null, got: seat >= 0 && s.hand.s || null }); }
   function close() { if (!s) return; s.off.forEach(f => f()); s = null; if (T) clearTimeout(T.timer); T = null; }
   async function leave() { // 部屋を作った人が抜けると、部屋ごと終わる
     if (!s) return; const p = s.mine ? at() : at('guests/' + uid), g = s.mine ? null : at('guests/' + uid + '/on'); if (s.mine) localStorage.removeItem(OLD); close();
@@ -61,7 +61,7 @@ const Friend = (function () {
   const G = {
     daifugo: {
       seats: 4, sec: 25, first: 1300, think: () => 450 + rnd() * 450,
-      deal(rule, champ) { const g = D.start(rnd, rule, champ); return [g, { hands: g.hands, turn: g.turn }, { rule: pack(rule), champ, turn: g.turn, counts: g.hands.map(h => h.length) }]; },
+      deal(rule, champ, last) { const g = D.start(rnd, rule, champ, last); return [g, { hands: g.hands, turn: g.turn }, { rule: pack(rule), champ, turn: g.turn, counts: g.hands.map(h => h.length) }]; },
       load: (deal, game) => D.blank(deal.hands, deal.turn, clean(game.rule), game.champ),
       auto: g => g.wait || D.moves(g.hands[g.turn], g).length ? undefined : null,
       ok: (g, c) => D.legal(g, c), bot: g => D.choose(rnd, g, SK), late: g => D.late(g),
@@ -106,9 +106,10 @@ const Friend = (function () {
     const k = (s.game ? s.game.k : 0) + 1, old = T && T.g.over ? T : null, seats = here.slice(0, A.seats).map(p => ({ u: p.u, name: p.name }));
     for (let i = 0; seats.length < A.seats; i++) seats.push(old && old.seats.filter(p => !p.u)[i] || { name: bots[i] });
     const top = old && old.name === 'daifugo' && name === 'daifugo' && old.seats[old.g.out[0]], champ = top ? seats.findIndex(p => top.u ? p.u === top.u : !p.u && p.name === top.name) : -1; // 都落ち用に、前の大富豪を覚えておく
-    const [g, deal, open] = A.deal(s.rule, champ), hand = {}; seats.forEach((p, i) => { if (p.u) hand[p.u] = JSON.stringify({ k, h: g.hands[i] }); });
+    const last = top ? old.g.out.map(i => seats.findIndex(p => old.seats[i].u ? p.u === old.seats[i].u : !p.u && p.name === old.seats[i].name)) : null; // カード交換用に、前の順位を今の席に直す。人が入れ替わっていたら交換しない
+    const [g, deal, open] = A.deal(s.rule, champ, last && !last.includes(-1) ? last : null), hand = {}; seats.forEach((p, i) => { if (p.u) hand[p.u] = JSON.stringify({ k, h: g.hands[i], ...(g.got ? { s: g.got[i] } : {}) }); });
     const up = { log: null, move: null, hand, deal: JSON.stringify({ k, ...deal }), game: JSON.stringify({ k, g: name, seats, ...open }) };
-    if (T) clearTimeout(T.timer); s.moves = {}; T = { name, g, k, n: 0, seats, after: A.first, first: g.hands.map(h => h.slice()), deal, a: {} }; await d.update(at(), up); step();
+    if (T) clearTimeout(T.timer); s.moves = {}; T = { name, g, k, n: 0, seats, after: A.first + (name === 'daifugo' ? g.got ? 1800 : 600 : 0), first: g.hands.map(h => h.slice()), deal, a: {} }; await d.update(at(), up); step();
   }
   async function resume() { // 読み込み直しても、続きから進められるようにする
     const me = s, room = (await d.get(at())).val(); if (s !== me || !room || !room.deal || !room.game) return; const deal = read(room.deal), game = read(room.game), A = G[game.g];

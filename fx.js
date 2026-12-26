@@ -69,7 +69,7 @@
     '12ボンバー': f => { const e = over(f, 760); ring(e, CORAL); ring(e, WHITE, 90); rays(e, 14, 150, [CORAL, WHITE, LIME]); S.blast(); shake(f, 12); },
     反則上がり: f => { flash(CORAL); S.fall(); shake(f, 12); }
   };
-  ROLE.革命返し = ROLE.革命; ROLE.激シバ = ROLE.マーク縛り = ROLE.数字縛り = ROLE.縛り; ROLE.ろくろ首 = ROLE.救急車 = ROLE.砂嵐 = ROLE['4止め'] = ROLE['8切り']; ROLE['5スキップ'] = ROLE['13スキップ'] = ROLE.リバース = ROLE.死者蘇生 = ROLE['10捨て'];
+  ROLE.革命返し = ROLE.ナナサン革命 = ROLE.クーデター = ROLE.オーメン = ROLE.革命; ROLE.片縛り = ROLE.縛り; ROLE.激シバ = ROLE.マーク縛り = ROLE.数字縛り = ROLE.縛り; ROLE.ろくろ首 = ROLE.救急車 = ROLE.砂嵐 = ROLE['4止め'] = ROLE['8切り']; ROLE['5スキップ'] = ROLE['13スキップ'] = ROLE.リバース = ROLE.死者蘇生 = ROLE['10捨て'];
   function role(word, felt) { if (ROLE[word]) ROLE[word](felt); else S.raise(); }
   function pass(from, to, n) { // 7渡し：渡した人から、もらった人へ札が飛ぶ
     const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), x = q => q.left + q.width / 2 - innerWidth / 2, y = q => q.top + q.height / 2 - innerHeight / 2;
