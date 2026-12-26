@@ -72,6 +72,8 @@ button[aria-disabled="true"] { opacity: .35; cursor: default; }
 .sw { width: 48px; height: 28px; padding: 4px; border-radius: 14px; background: #55555e; } .sw::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--text); transition: transform .12s ease-out; } [aria-checked="true"] .sw { background: var(--lime2); } [aria-checked="true"] .sw::before { transform: translateX(20px); }
 @keyframes slide { from { transform: translateX(100%); } }
 .board.pair { --w: 116px; gap: 18px; } .used { display: flex; flex-wrap: wrap; gap: 3px; min-height: 40px; align-content: flex-start; } #acts small { display: block; font-size: 24px; line-height: 1; padding-top: 3px; color: inherit; } .huge.chosen { opacity: 1; background: var(--text); }
+/* 選ぶ番の残り時間 */
+.row { position: relative; } .time { position: absolute; left: 0; right: 0; top: -8px; height: 4px; background: var(--soft); pointer-events: none; } .time i { display: block; height: 100%; background: var(--text); transform-origin: left; } .time.hurry { height: 6px; top: -9px; } .time.hurry i { background: var(--coral); }
 /* 試合中のボタンは、画面が短くても必ず下に見えている */
 .play > .bottom { position: sticky; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 5; } .play > .row.bottom { background: var(--bg); box-shadow: 0 6px 0 6px var(--bg); } .play .row > button { padding-inline: 4px; }
 .rank { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 14px; font-size: 15px; } .rank .num { font-size: 26px; padding-top: 4px; color: var(--lime); }

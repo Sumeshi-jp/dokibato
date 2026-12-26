@@ -38,5 +38,5 @@
     if (b.disabled || b.getAttribute('aria-disabled') === 'true') { S.off(); shake(b, 4); return; }
     buzz(12); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130);
   }, true);
-  root.FX = { S, buzz, anim, pop, shake, burst, flash, bomb, calm, mute: v => { muted = v; } };
+  root.FX = { audio: () => ctx, S, buzz, anim, pop, shake, burst, flash, bomb, calm, mute: v => { muted = v; } };
 })(window);
