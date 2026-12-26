@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#c6f135"/>
-  <g transform="translate(206 262) rotate(-16)">
-    <rect x="-98" y="-138" width="196" height="276" rx="20" fill="#ff8a7a" stroke="#0d0d0f" stroke-width="14"/>
-  </g>
-  <g transform="translate(292 258) rotate(9)">
-    <rect x="-104" y="-146" width="208" height="292" rx="20" fill="#fff" stroke="#0d0d0f" stroke-width="14"/>
-    <path fill="#0d0d0f" fill-rule="evenodd" d="M-82 -28 L-50 -124 H-22 L10 -28 H-18 L-24 -48 H-48 L-54 -28 Z M-42 -70 H-30 L-36 -92 Z"/>
-    <path fill="#d4321f" d="M30 -2 L82 62 L30 126 L-22 62 Z"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0d0d0f"/><g transform="translate(256 256) scale(.92) translate(-256 -257)"><path d="M256 52C292 138 436 196 436 312C436 374 390 412 338 412C316 412 298 405 286 394L312 462H200L226 394C214 405 196 412 174 412C122 412 76 374 76 312C76 196 220 138 256 52Z" fill="#c6f135"/><path d="M256 178L348 290H288V394H224V290H164Z" fill="#0d0d0f"/></g></svg>
