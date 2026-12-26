@@ -41,5 +41,10 @@ const RateNet = (function () {
     const [top, up, down] = await Promise.all([get(orderBy(game, 'desc'), limit(11)), get(where(game, '>', rate), orderBy(game), limit(4)), get(where(game, '<=', rate), orderBy(game, 'desc'), limit(4))]);
     await count(game, rate); return (cache[key] = { at: Date.now(), v: { top, up, down } }).v;
   }
-  return { account, push, count, around, above: game => above[game] || 0 };
+  // 登録した人数（people.html 用）。名前を決めた人・開いた人全部・今日開いた人
+  async function total() {
+    const c = await connect(), { query, where, getCount } = c.f, day = new Date(); day.setHours(0, 0, 0, 0); const n = async (...q) => (await getCount(query(c.all, ...q))).data().count;
+    const [named, all, today] = await Promise.all([n(where('name', '>', '')), n(), n(where('at', '>=', day))]); return { named, all, today };
+  }
+  return { account, push, count, around, total, above: game => above[game] || 0 };
 })();
