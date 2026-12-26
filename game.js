@@ -138,11 +138,15 @@
     e.textContent = x.text; lit(x.type ? x.core : [], 'now'); if (x.type > (m.now || 0)) S.say(); m.now = x.type;
   }
   const mini = (c, on) => `<i class="mc ${[1, 2].includes(O.suit(c)) ? 'red' : ''} ${on ? 'on' : ''}">${O.RANK[O.rank(c)]}<br>${O.SUIT[O.suit(c)]}</i>`;
-  const minis = x => `<span class="mcs">${x.five.map(c => mini(c, x.core.includes(c))).join('')}</span>`;
+  const minis = (x, key) => `<span class="mcs">${x.five.map(c => mini(c, (key || x.core).includes(c))).join('')}</span>`;
   // 結果：2人の役を並べ、同じ役なら何で決まったかを書く
-  function compare(x, y, d) {
-    const row = (who, v, win) => `<div class="cmp ${win ? 'win' : ''}"><span>${who}</span><b>${v.text}</b>${minis(v)}</div>`; let why = '';
-    if (d && x.type === y.type) { const i = x.five.findIndex((c, k) => O.rank(c) !== O.rank(y.five[k])); if (i >= 0) why = `<p class="sub">${i >= x.core.length && x.type ? '残りの札' : '数字'} ${O.RANK[O.rank(x.five[i])]} 対 ${O.RANK[O.rank(y.five[i])]}</p>`; }
+  function compare(x, y, d, fold) {
+    const row = (who, v, win) => `<div class="cmp ${win ? 'win' : ''}"><span>${who}</span><b>${v.text}</b>${minis(v, key && [key[v === x ? 0 : 1]])}</div>`; let why = '', key = null;
+    // 同じ役どうしは、最初に差がついた札だけを光らせて理由を書く。ストレートは一番上の札で比べる
+    if (d && x.type === y.type) {
+      const i = x.type === 4 || x.type === 8 ? 4 : x.five.findIndex((c, k) => O.rank(c) !== O.rank(y.five[k])), a = O.RANK[O.rank(x.five[i])], b = O.RANK[O.rank(y.five[i])];
+      key = [x.five[i], y.five[i]]; why = `<p class="why">${x.type ? `同じ${x.text === y.text ? '役' : x.name}` : '2人とも役なし'} → <b>${d > 0 ? b : a}</b>より<b>${d > 0 ? a : b}</b>が強い${fold ? '' : d > 0 ? 'ので勝ち' : 'ので負け'}</p>`;
+    }
     return `${row('あなた', x, d > 0)}${row('相手', y, d < 0)}${why}`;
   }
   const canRaise = () => m.raises < 2 && Math.max(m.put.me, m.put.bot) < O.MAX;
@@ -177,7 +181,7 @@
       [1600, () => { if (!d) { app.querySelectorAll('.flip').forEach(e => e.classList.remove('dim', 'show')); return FX.burst('引き分け'); } mark(d > 0 ? x : y, d > 0);
         if (x.text === y.text) { const i = x.five.findIndex((c, k) => O.rank(c) !== O.rank(y.five[k])); for (const [s, v] of [['.pay.mine', x], ['.pay.bot', y]]) $(s).innerHTML = `<strong>${v.text}＋${O.RANK[O.rank(v.five[i])]}</strong>`; const k = [...app.querySelectorAll('.flip.open')].find(e => cardOf(e.dataset.c) === (d > 0 ? x : y).five[i]); k.classList.remove('dim'); k.classList.add('show'); } // 同じ役は、決め手の札を添える
         app.querySelectorAll('.flip.show').forEach(e => e.classList.add('win')); $(d > 0 ? '.pay.bot' : '.pay.mine').classList.add('lose'); }],
-      [d ? (x.text === y.text ? 1500 : 700) : 1300, () => finish(units, fold ? (res > 0 ? (d >= 0 ? '相手が降りた' : 'ブラフ成功') : (d > 0 ? '降りて損した' : '降りて正解')) : d > 0 ? '勝ち' : d < 0 ? '負け' : '引き分け', compare(x, y, d))]];
+      [d ? (x.text === y.text ? 1500 : 700) : 1300, () => finish(units, fold ? (res > 0 ? (d >= 0 ? '相手が降りた' : 'ブラフ成功') : (d > 0 ? '降りて損した' : '降りて正解')) : d > 0 ? '勝ち' : d < 0 ? '負け' : '引き分け', compare(x, y, d, fold))]];
     let at = 0; for (const [wait, f] of steps) later(at += wait, f);
   }
   function help() {
