@@ -77,6 +77,10 @@ ${table(['ゲーム', '内容'], [['poker', '1対1のテキサスホールデム
 <h2>保存されるデータ</h2>
 <p>順位を出すために、メニューで決めた名前、レート、勝敗をサーバー（GoogleのFirebase）に保存します。名前とレートは順位表でほかの人にも見えるので、本名は入れないでください。メールアドレスや電話番号は聞きません。</p>
 <p>記録はブラウザごとに分かれています。別の端末には引き継げず、ブラウザのデータを消すと続きから遊べなくなります。</p>` };
+const footer = (now, up) => { // 全ページ共通。now＝今のページ
+  const item = (k, href, name) => `<li><a href="${up}${href}"${k === now ? ' aria-current="page"' : ''}>${name}</a></li>`;
+  return `<footer class="site${now ? '' : ' top'}"><div class="in"><a class="logo" href="${up || './'}">レート戦</a><p>自分のレートを賭けて遊ぶ、無料のブラウザゲーム。登録もダウンロードもいりません。</p><nav aria-label="ルールとサイト紹介"><h2>ルール</h2><ul>${Object.keys(GAMES).map(k => item(k, `rules/${k}.html`, GAMES[k])).join('')}${item('about', 'about.html', 'このサイトについて')}</ul></nav><p class="end">お金は使いません。対戦相手と順位にはボットを含みます。</p></div></footer>`;
+};
 function html(k, p) {
   const up = k === 'about' ? '' : '../', url = URL + (k === 'about' ? 'about.html' : `rules/${k}.html`), title = `${p.title}｜レート戦`;
   const crumbs = JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'レート戦', item: URL }, { '@type': 'ListItem', position: 2, name: p.h1, item: url }] });
@@ -99,6 +103,7 @@ function html(k, p) {
 <meta property="og:image" content="${URL}icon-512.png">
 <meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="${up}page.css">
+<link rel="stylesheet" href="${up}footer.css">
 <script type="application/ld+json">${crumbs}</script>
 </head>
 <body>
@@ -110,7 +115,7 @@ ${go}
 ${p.body.trim()}
 ${go}
 </main>
-<footer><nav aria-label="ほかのページ">${Object.keys(GAMES).filter(x => x !== k).map(x => `<a href="${up}rules/${x}.html">${GAMES[x]}のルール</a>`).join('')}${k === 'about' ? '' : `<a href="${up}about.html">このサイトについて</a>`}</nav></footer>
+${footer(k, up)}
 </body>
 </html>
 `;
@@ -119,3 +124,5 @@ fs.mkdirSync(path.join(root, 'rules'), { recursive: true });
 for (const k in PAGES) fs.writeFileSync(path.join(root, 'rules', k + '.html'), html(k, PAGES[k]));
 fs.writeFileSync(path.join(root, 'about.html'), html('about', about));
 fs.writeFileSync(path.join(root, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'about.html', ...Object.keys(PAGES).map(k => `rules/${k}.html`)].map(u => `  <url><loc>${URL}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+const index = path.join(root, 'index.html'); // トップのフッターも同じものに差し替える
+fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace(/<footer class="site[\s\S]*?<\/footer>/, () => footer('', '')));
