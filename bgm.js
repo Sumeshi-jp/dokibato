@@ -1,39 +1,27 @@
-// BGM。music/ の曲を場面ごとに流す（出典は music/CREDITS.txt）。曲は、流すときに1つずつ読み込む
+// BGM。曲はすべて自作（tools/music.js で作る）。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
 (function (root) {
   'use strict';
-  const SAME = {}; // 専用の曲がないゲームは { ゲーム: 借りる曲 } と書く
-  const VOL = [.4, .45, .5]; // ピンチのとき（1・2）は少し大きくなる。曲の速さは変えない（切り替えた瞬間に音が途切れることがある）
-  const el = new Audio(); el.loop = true; el.preload = 'auto';
-  let on = true, name = null, now = null, got = null, hot = 0, gain = null, ready = false, timer = 0, last = -1, still = 0; const files = {};
-  const fade = (v, sec) => { if (gain) gain.gain.setTargetAtTime(v, gain.context.currentTime, sec / 3); };
+  const BPM = { home: 78, poker: 104, blackjack: 98, hilo: 112, bomb: 92, market: 116, daifugo: 126 }; // どの曲も4拍×16小節
+  const VOL = [.4, .45, .5], HEAD = .5; // ピンチのとき（1・2）は少し大きくする。ファイルの頭0.5秒は、つなぎ目用の余り
+  let on = true, name = null, hot = 0, cur = null, ready = false, err = null; const songs = {};
   const wanted = () => on && !document.hidden ? name : null;
-  // 曲は読み込みながら鳴らす。途中で止まった曲（broken）だけ、全部読み込んでから鳴らし直す
-  const broken = {};
-  const file = n => files[n] = files[n] || fetch(`music/${n}.mp3`).then(x => { if (!x.ok) throw new Error(x.status); return x.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete files[n]; throw e; });
-  function sync() { // いま流すべき曲と、実際に流れている曲を合わせる。曲を変えるときは一度小さくする
-    clearTimeout(timer); if (!ready) return; const want = wanted();
-    if (want !== now && !el.paused) { fade(0, .25); timer = setTimeout(() => { el.pause(); sync(); }, 280); return; }
-    if (!want) return; now = want; if (got === want) return start(); const n = SAME[want] || want;
-    if (!broken[n]) { got = want; el.src = `music/${n}.mp3`; return start(); }
-    file(n).then(url => { if (now !== want || got === want || wanted() !== want) return; got = want; el.src = url; start(); }).catch(() => { /* 下の見張りがもう一度試す */ });
+  const load = (c, n) => songs[n] = songs[n] || fetch(`music/${n}.mp3`).then(x => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(b => { err = null; return songs[n].buf = b; }).catch(e => { delete songs[n]; err = String(e && e.message || e); });
+  function sync() { // いま流すべき曲と、実際に流れている曲を合わせる
+    if (!ready) return; const c = FX.wake(), want = wanted(); if (cur && cur.n !== want) stop(c); if (!want || cur) return;
+    for (const k in songs) if (k !== 'home' && k !== want && songs[k].buf) delete songs[k]; // メモリをためない
+    const p = load(c, want); if (!p.buf) { p.then(b => { if (b && wanted() === want) sync(); }); return; }
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.buf; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + 3840 / BPM[want]; g.gain.value = 0; s.connect(g); g.connect(FX.out()); s.start(0, HEAD); cur = { n: want, s, g, t: c.currentTime }; fade(VOL[hot], .5);
   }
-  function start() { const c = gain.context; if (c.state !== 'running') c.resume().catch(() => {}); if (el.paused) el.play().catch(() => {}); fade(VOL[hot], 1); }
-  // 見張り。流れているはずなのに止まっていたら、鳴らし直す
-  setInterval(() => {
-    const want = wanted(); if (!ready || !want) { last = -1; still = 0; return; } if (want !== now || got !== want) return sync();
-    if (gain.context.state !== 'running') return start(); // まだ許可が出ていない、または電話などで中断された
-    still = !el.paused && el.currentTime !== last ? 0 : still + 1; last = el.currentTime; if (!still) return;
-    if (el.error || still > (el.networkState === 2 ? 10 : 3)) { broken[SAME[want] || want] = 1; got = null; still = 0; el.pause(); sync(); } else start();
-  }, 1000);
-  function open() { // 開いたときに曲を読み込んでおく。すぐ鳴らせるブラウザなら、その場で鳴る
-    const c = FX.wake(); if (!c || ready) return; ready = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(FX.out());
-  }
-  // 鳴らしてよくなるのは、画面を一度押してから。スマホは指を離したときに許可が出るので、両方で試す
-  for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(n, () => { open(); if (ready && (el.paused || FX.wake().state !== 'running')) sync(); }, true);
+  const fade = (v, sec) => { const c = FX.audio(); cur.g.gain.cancelScheduledValues(c.currentTime); cur.g.gain.setTargetAtTime(v, c.currentTime, sec / 3); };
+  function stop(c) { fade(0, .25); cur.s.stop(c.currentTime + .4); cur = null; }
+  function open() { if (ready || !FX.wake()) return; ready = true; } // 開いたときに曲を読み込んでおく。すぐ鳴らせるブラウザなら、その場で鳴る
+  // 鳴らしてよくなるのは、画面を一度押してから。スマホは指を離したときに許可が出るので、両方で試す。電話などで中断されたときの復帰も兼ねる
+  for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(n, () => { open(); if (!cur || FX.audio().state !== 'running') sync(); }, true);
   document.addEventListener('visibilitychange', sync);
+  setInterval(() => { if (ready && wanted() && (!cur || FX.audio().state !== 'running')) sync(); }, 1500); // 読み込みに失敗した曲や、中断された音をもう一度試す
   root.BGM = {
     play(n) { if (n === name) return; name = n; hot = 0; if (on) open(); sync(); }, on(v) { on = v; if (v && name) open(); sync(); },
-    heat(h) { if (h === hot) return; hot = h; if (now === name && !el.paused) fade(VOL[h], 1.5); },
-    state: () => ({ on, name, now, hot, playing: !el.paused, at: el.currentTime, vol: gain ? gain.gain.value : 0, err: el.error && el.error.message })
+    heat(h) { if (h === hot) return; hot = h; if (cur && cur.n === name) fade(VOL[h], 1.5); },
+    state: () => ({ on, name, now: cur && cur.n, hot, playing: !!cur && FX.audio().state === 'running', at: cur ? FX.audio().currentTime - cur.t : 0, vol: cur ? cur.g.gain.value : 0, err })
   };
 })(window);
