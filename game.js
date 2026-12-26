@@ -50,13 +50,13 @@
   const paint = (x, y, a, rank, suit, red) => `<g transform="translate(${x} ${y}) rotate(${a})"><rect width="74" height="104" rx="7" fill="#fff" stroke="#0d0d0f" stroke-width="4"/><g fill="${red ? '#d4321f' : '#0d0d0f'}"><text x="8" y="31" font-size="30" font-weight="800">${rank}</text><text x="37" y="90" font-size="52" text-anchor="middle">${suit}</text></g></g>`;
   const pic = (body, box) => `<svg class="pic" viewBox="${box}" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">${body}</svg>`;
   const ART = {
-    poker: pic(paint(14, 62, -20, 'Q', '♥', 1) + paint(56, 42, -3, 'K', '♠') + paint(104, 40, 15, 'A', '♦', 1), '8 30 172 134'),
-    friend: pic('<g fill="#0d0d0f"><circle cx="52" cy="58" r="24"/><path d="M10 150c0-34 18-54 42-54s42 20 42 54z"/></g><g fill="#fff" stroke="#0d0d0f" stroke-width="5"><circle cx="118" cy="58" r="24"/><path d="M76 150c0-34 18-54 42-54s42 20 42 54z"/></g>', '6 28 158 126'),
-    blackjack: pic(paint(28, 52, -12, 'J', '♣') + paint(88, 38, 9, 'A', '♥', 1), '22 32 144 124'),
-    daifugo: pic(paint(20, 74, -16, '2', '♠') + paint(66, 58, -2, '2', '♥', 1) + paint(114, 62, 13, '2', '♣') + '<path d="M62 48V8l22 18L103 0l19 26 22-18v40z" fill="#0d0d0f"/>', '14 -4 180 192'),
-    hilo: pic(paint(22, 48, -8, '7', '♠') + paint(92, 48, 8, '?', '') + '<g fill="#0d0d0f"><path d="M60 34l14-22 14 22z"/><path d="M92 12l14 22 14-22z"/></g>', '18 8 152 156'),
-    bomb: `<div class="pic">${FX.bomb}</div>`,
-    market: pic([[8, 104, 22, 1], [32, 88, 26, 1], [56, 94, 30, 0], [80, 72, 34, 1], [104, 78, 26, 0], [128, 44, 44, 1], [152, 18, 40, 1]].map(([x, y, h, up]) => `<g fill="${up ? '#c6f135' : '#ff8a7a'}"><rect x="${x + 6}" y="${y - 12}" width="3" height="${h + 24}"/><rect x="${x}" y="${y}" width="15" height="${h}"/></g>`).join(''), '4 0 168 142')
+    poker: pic(paint(14, 62, -20, 'Q', '♥', 1) + paint(56, 42, -3, 'K', '♠') + paint(104, 40, 15, 'A', '♦', 1), '13.8 36.5 162.3 123.8'),
+    friend: pic('<g fill="#0d0d0f"><circle cx="52" cy="58" r="24"/><path d="M10 150c0-34 18-54 42-54s42 20 42 54z"/></g><g fill="#fff" stroke="#0d0d0f" stroke-width="5"><circle cx="118" cy="58" r="24"/><path d="M76 150c0-34 18-54 42-54s42 20 42 54z"/></g>', '10 31.5 152.5 121'),
+    blackjack: pic(paint(28, 52, -12, 'J', '♣') + paint(88, 38, 9, 'A', '♥', 1), '27.3 35.8 135 118.8'),
+    daifugo: pic(paint(20, 74, -16, '2', '♠') + paint(66, 58, -2, '2', '♥', 1) + paint(114, 62, 13, '2', '♣') + '<path d="M62 48V8l22 18L103 0l19 26 22-18v40z" fill="#0d0d0f"/>', '19.5 0 167.3 180.8'),
+    hilo: pic(paint(22, 48, -8, '7', '♠') + paint(92, 48, 8, '?', '') + '<g fill="#0d0d0f"><path d="M60 34l14-22 14 22z"/><path d="M92 12l14 22 14-22z"/></g>', '20.8 12 145.8 150.5'),
+    bomb: `<div class="pic">${FX.bomb.replace('viewBox="0 0 100 110"', 'viewBox="9.5 4 81 104.5" preserveAspectRatio="xMaxYMax meet"')}</div>`,
+    market: pic([[8, 104, 22, 1], [32, 88, 26, 1], [56, 94, 30, 0], [80, 72, 34, 1], [104, 78, 26, 0], [128, 44, 44, 1], [152, 18, 40, 1]].map(([x, y, h, up]) => `<g fill="${up ? '#c6f135' : '#ff8a7a'}"><rect x="${x + 6}" y="${y - 12}" width="3" height="${h + 24}"/><rect x="${x}" y="${y}" width="15" height="${h}"/></g>`).join(''), '8 6 159 132')
   };
   function picker(k) { // 賭ける数（相場は倍率）を選ぶボタン。選択画面と結果画面で使う
     const g = data[k], b = picks(k); g.bet = Math.min(g.bet, b.length - 1);
@@ -123,6 +123,19 @@
       <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num">${num(data[k].rate)}</span></button>`).join('')}</div>`;
     data.notice = null; save(); N.push(data);
   }
+  // ルールとサイト紹介を、ゲームの上に重ねて開く。別のページへ移らないので、BGMが止まらない
+  function doc(href) {
+    const d = document.createElement('dialog'), f = document.createElement('iframe'), under = document.querySelector('.menu'); d.className = 'doc'; d.setAttribute('aria-label', 'ルール'); d.innerHTML = '<div class="top"><button class="nav">戻る</button></div>'; f.title = 'ルール'; f.src = href; d.append(f); document.body.append(d);
+    let then = null; const shut = g => { if (!d.open) return; then = g; d.close(); };
+    f.onload = () => {
+      const x = f.contentDocument; if (!x || !x.body) return; const css = x.createElement('style'); css.textContent = 'body > header { display: none } h1 { margin-top: 4px }'; x.head.append(css); f.title = x.title;
+      x.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
+      x.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; const u = new URL(a.href); if (u.origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; return; } if (u.pathname === x.location.pathname && u.hash) return; e.preventDefault(); S.tap(); if (/\.html$/.test(u.pathname)) return f.contentWindow.location.replace(u.href); shut(u.hash.slice(1) || 'home'); });
+    };
+    d.querySelector('.nav').onclick = () => { S.tap(); shut(); }; const back = () => shut(); history.pushState({ doc: 1 }, ''); addEventListener('popstate', back);
+    d.onclose = () => { removeEventListener('popstate', back); d.remove(); if (history.state && history.state.doc) history.back(); if (!then) return; if (under && under.open) under.close(); setTimeout(() => { if (GAMES[then]) { home(); choose(then); } }, 80); }; d.showModal(); d.querySelector('.nav').focus({ focusVisible: false });
+  }
+  document.addEventListener('click', e => { const a = e.target.closest('a[href^="rules/"], a[href="about.html"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); S.tap(); doc(a.getAttribute('href')); });
   function menu() { // 右から出るメニュー。名前・音・ゲームごとの成績（押すと順位）・リセット。閉じるときに保存する
     const d = document.createElement('dialog'); d.className = 'menu'; d.setAttribute('aria-label', 'メニュー');
     const recs = () => Object.keys(GAMES).map(k => `<button class="line more" data-k="${k}"><span>${GAMES[k][0]}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><em class="num">${place(k)}</em></button>`).join('');
@@ -191,6 +204,7 @@
   const did = (who, t, tell = '') => { const e = $(`.${who} .did`); e.innerHTML = `${t}${tell ? `<small>${tell}</small>` : ''}`; FX.anim(e, [{ transform: 'translateX(-12px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 140); };
   const amount = n => m.stake ? ` ${n * m.stake}` : ''; // 文字だけ（中央の大きな文字用）
   const money = n => m.stake ? `<small class="num">${n * m.stake}</small>` : '';
+  for (const n of ['me', 'foe']) new Image().src = `chip-${n}.png`; // 初めて賭けるときに遅れて出ないよう、先に読み込む
   function chips() {
     for (const [c, n] of [['.pay.bot', m.put.bot], ['.pay.mine', m.put.me]]) { const e = $(c), was = +e.dataset.n || 0; if (n === was) continue; e.dataset.n = n; e.innerHTML = `<span>${'<i></i>'.repeat(n)}</span>${m.stake ? `<b class="num">${n * m.stake}</b>` : ''}`; e.querySelectorAll('i').forEach((x, i) => i >= was && FX.anim(x, [{ transform: `translateY(${c === '.pay.bot' ? -60 : 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' })); }
     if (m.friend) return; m.mult = m.put.me; bumpPot(); risk(); }
