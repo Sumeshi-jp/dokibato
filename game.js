@@ -26,8 +26,10 @@
   const stop = () => { clearInterval(clock); clock = null; clearInterval(limit); };
   // 選ぶ番の制限時間（秒）。残り5秒で色と音が変わり、0になったら代わりに選ぶ
   const LIMIT = { poker: 25, daifugo: 25, blackjack: 20, hilo: 20 };
+  const reading = () => m && m.play && document.querySelector('dialog[open]'); // 遊びモードでは、ルールを読んでいる間は時間が止まる
   function timed(f) {
-    clearInterval(limit); const sec = LIMIT[m.game], end = Date.now() + sec * 1000, e = document.createElement('i'); e.className = 'time'; e.innerHTML = '<i></i>'; $('#acts').append(e); let last = 6;
+    clearInterval(limit); if (m.play) return; // 遊びモードは制限時間なし
+    const sec = LIMIT[m.game], end = Date.now() + sec * 1000, e = document.createElement('i'); e.className = 'time'; e.innerHTML = '<i></i>'; $('#acts').append(e); let last = 6;
     limit = setInterval(() => {
       const left = (end - Date.now()) / 1000, n = Math.ceil(left); e.firstChild.style.transform = `scaleX(${clamp(left / sec, 0, 1)})`;
       if (n < last && n > 0) { last = n; e.classList.add('hurry'); S.tick(true); BGM.heat(2); if (n === 5) live.textContent = '残り5秒'; }
@@ -44,7 +46,7 @@
     if (m.game === 'market') h = m.t >= 50 ? 2 : m.pl <= -25 ? 1 : 0;
     BGM.heat(h);
   }
-  function loop(f) { stop(); let last = performance.now(); clock = setInterval(() => { const n = performance.now(), dt = (n - last) / 1000; last = n; f(dt); }, 33); }
+  function loop(f) { stop(); let last = performance.now(); clock = setInterval(() => { const n = performance.now(), dt = (n - last) / 1000; last = n; if (!reading()) f(dt); }, 33); }
   const off = (b, v) => b.setAttribute('aria-disabled', v ? 'true' : 'false');
 
   const paint = (x, y, a, rank, suit, red) => `<g transform="translate(${x} ${y}) rotate(${a})"><rect width="74" height="104" rx="7" fill="#fff" stroke="#0d0d0f" stroke-width="4"/><g fill="${red ? '#d4321f' : '#0d0d0f'}"><text x="8" y="31" font-size="30" font-weight="800">${rank}</text><text x="37" y="90" font-size="52" text-anchor="middle">${suit}</text></g></g>`;
@@ -121,14 +123,20 @@
   }
   function modes() { // 一人で遊ぶときの、レートモードと遊びモード
     stop(); m = null; at = modes; app.className = 'home'; BGM.play('home'); FX.kit('home');
-    app.innerHTML = `${topBar('gate')}<div class="gate"><button class="tile poker" data-a="mode" data-v="rate">${ART.rate}<b>レートモード</b><span>レートを賭ける</span></button><button class="tile blackjack" data-a="mode" data-v="play">${ART.dice}<b>遊びモード</b><span>レートは動かない</span></button></div>`;
+    app.innerHTML = `${topBar('gate')}<div class="gate"><button class="tile poker" data-a="mode" data-v="rate">${ART.rate}<b>レートモード</b><span>レートを賭ける</span></button><button class="tile blackjack" data-a="mode" data-v="play">${ART.dice}<b>遊びモード</b><span>レートなしで練習</span></button></div>`;
+  }
+  const HOW = { poker: '強い役を作れば勝ち', daifugo: '手札を先になくせば勝ち', blackjack: '21に一番近い人が勝ち', hilo: '次の札は上か下か', bomb: '爆発する前に渡す', market: '60秒で買って売る' };
+  function lounge() { // 遊びモードのゲーム選択。行を押すとすぐ始まり、「ルール」で説明が開く
+    stop(); m = null; at = home; app.className = 'home'; BGM.play('home'); FX.kit('home');
+    app.innerHTML = `${topBar('solo')}<h2 class="mode">遊びモード</h2><ul class="lounge">${Object.keys(GAMES).map(k => `<li><button data-a="start" data-g="${k}"><span class="tile ${k}">${ART[k]}</span><span class="name"><b>${GAMES[k][0]}</b><small>${HOW[k]}</small></span></button><a class="text" href="rules/${k}.html" aria-label="${GAMES[k][0]}のルール">ルール</a></li>`).join('')}</ul>`;
+    save(); N.push(data);
   }
   function home() { // 一人で遊ぶゲームを選ぶ画面
-    at = home;
+    if (play) return lounge(); at = home;
     stop(); m = null; app.className = 'home'; BGM.play('home'); FX.kit('home');
     app.innerHTML = `${topBar('solo')}${data.notice ? `<p class="down">${data.notice}</p>` : ''}
-      ${play ? '<h2 class="mode">遊びモード</h2>' : `<button class="today" data-a="today" aria-haspopup="dialog"><b>今日のお題</b><span class="dots">${Daily.list(data).map(x => `<i class="${x.now === x.need ? 'on' : ''}"></i>`).join('')}</span>${Daily.days(data) ? `<span class="num">${Daily.days(data)}日連続</span>` : ''}</button>`}
-      <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}"${play ? '' : ' aria-haspopup="dialog"'}>${ART[k]}<b>${GAMES[k][0]}</b>${play ? '' : `<span class="num">${num(data[k].rate)}</span>`}</button>`).join('')}</div>`;
+      <button class="today" data-a="today" aria-haspopup="dialog"><b>今日のお題</b><span class="dots">${Daily.list(data).map(x => `<i class="${x.now === x.need ? 'on' : ''}"></i>`).join('')}</span>${Daily.days(data) ? `<span class="num">${Daily.days(data)}日連続</span>` : ''}</button>
+      <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num">${num(data[k].rate)}</span></button>`).join('')}</div>`;
     data.notice = null; save(); N.push(data);
   }
   // ルールとサイト紹介を、ゲームの上に重ねて開く。別のページへ移らないので、BGMが止まらない
@@ -180,13 +188,13 @@
   // バトルは、自分の賭けを先に出し、勝つと相手の賭けと合わせて受け取る。相場は倍率だけを見せる
   const battle = () => !['market', 'hilo'].includes(m.game), paid = () => battle() ? m.stake * m.mult : 0;
   const pot = () => m.game === 'hilo' ? m.stake : !battle() ? m.mult + '倍' : m.stake * (m.game === 'daifugo' ? 2 : m.game === 'poker' ? m.put.me + m.put.bot : m.game === 'blackjack' ? 4 : 2 * m.mult);
-  const bar = link => m.play ? `<div class="bar"><span class="sub">遊びモード</span>${link ? `<button class="text" data-a="help">${link}</button>` : ''}<button class="text" data-a="home">やめる</button></div>` : `<div class="bar"><span class="sub">レート <b id="now" class="num">${num(data[m.game].rate - paid())}</b></span>${link ? `<button class="text" data-a="help">${link}</button>` : ''}<span class="sub">${battle() ? '勝てば ' : m.game === 'hilo' ? '賭け ' : ''}<b id="pot" class="num">${pot()}</b></span></div>`;
+  const bar = link => m.play ? `<div class="bar easy"><button class="nav" data-a="home">やめる</button><b>${GAMES[m.game][0]}</b>${link ? `<button class="text" data-a="help">${link}</button>` : `<a class="text" href="rules/${m.game}.html">ルール</a>`}</div>` : `<div class="bar"><span class="sub">レート <b id="now" class="num">${num(data[m.game].rate - paid())}</b></span>${link ? `<button class="text" data-a="help">${link}</button>` : ''}<span class="sub">${battle() ? '勝てば ' : m.game === 'hilo' ? '賭け ' : ''}<b id="pot" class="num">${pot()}</b></span></div>`;
   function bumpPot() { if (m.play) return; $('#now').textContent = num(data[m.game].rate - paid()); if ($('#pot').textContent === String(pot())) return; $('#pot').textContent = pot(); FX.pop($('#pot'), 1.6); }
   // units：賭けの何倍の増減か
   const victory = () => { const ms = BGM.jingle(); if (!ms) S.win(); return ms; }; // 勝利曲がまだ読み込めていなければ、短い音で代わり
   function playEnd(units, title, note) { // 遊びモードの結果。何も記録しない
     const game = m.game, d = Math.round(units * m.stake), score = game === 'hilo' || game === 'market'; m = null; BGM.play(null); const tune = units > 0 ? victory() : 0; later(tune || 700, () => BGM.play('home'));
-    const e = document.createElement('section'); e.className = 'sheet ' + (units > 0 ? 'won' : units < 0 ? 'lost' : 'even'); e.innerHTML = `<h1>${title}</h1>${score ? `<p class="delta num">${sign(d)}</p>` : ''}<div class="note2 ${score ? '' : 'big'}">${note}</div><div class="row"><button data-a="home">戻る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
+    const e = document.createElement('section'); e.className = 'sheet easy ' + (units > 0 ? 'won' : units < 0 ? 'lost' : 'even'); e.innerHTML = `<h1>${title}</h1>${score ? `<p class="delta num">${sign(d)}<small>点</small></p>` : ''}<div class="note2 ${score ? '' : 'big'}">${note}</div><div class="row"><button data-a="home">戻る</button><a class="btn" href="rules/${game}.html">ルール</a><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
     app.append(e); live.textContent = title; e.querySelector('.again').focus({ preventScroll: true }); if (units > 0) FX.buzz([30, 40, 60]); else if (units < 0) { S.lose(); FX.buzz(120); }
   }
   function finish(units, title, note) {
@@ -294,12 +302,12 @@
   function help() {
     const ex = ['As Jh 8d 6c 3s', 'Ks Kh Ad 9c 4s', 'Ks Kd 9h 9c As', 'Qs Qh Qd Ac 8s', '6s 7h 8d 9c 10s', 'Kh Jh 9h 6h 2h', 'Js Jh Jd 8c 8s', '9s 9h 9d 9c Ks', '5h 6h 7h 8h 9h'], now = m.now ?? -1;
     const card = s => O.RANK.indexOf(s.slice(0, -1)) * 4 + 'shdc'.indexOf(s.slice(-1)), d = document.createElement('dialog');
-    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
-    if (m.game === 'daifugo') { const R = m.g ? m.g.rule : m.friend ? Friend.room.rule : D.clean(D.ROOM), ban = D.BANS.filter((b, i) => R.ban >> i & 1).map(b => b[0]); RULE.daifugo = [['強さ', '2 A K Q J 10 … 4 3'], ['同じ数字', '2枚以上まとめて出せる'], ['出し方', '場と同じ枚数で、より強く'], ['パス', '場が流れるまで出せない'], ['ジョーカー', R.joker ? `${R.joker}枚。どの数字にもなる` : 'なし'], ...D.RULES.filter(([k]) => R[k]).map(([, a, b]) => [a, b]), ...(ban.length ? [['禁止上がり', `最後に ${ban.join('・')} を出すと最下位`]] : []), ...(m.friend ? [] : [['1位・2位', '賭けの1倍・半分をもらう'], ['3位・4位', '賭けの半分・全部を失う']])]; }
-    if (m.friend) RULE.blackjack = RULE.blackjack.map(([a, b]) => [a, a === '21に一番近い人' ? '勝ち' : a === '1位が同点' ? '引き分けた人どうしで勝ち' : b]);
+    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', m.play ? '負け' : '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
+    if (m.game === 'daifugo') { const R = m.g ? m.g.rule : m.friend ? Friend.room.rule : D.clean(D.ROOM), ban = D.BANS.filter((b, i) => R.ban >> i & 1).map(b => b[0]); RULE.daifugo = [['強さ', '2 A K Q J 10 … 4 3'], ['同じ数字', '2枚以上まとめて出せる'], ['出し方', '場と同じ枚数で、より強く'], ['パス', '場が流れるまで出せない'], ['ジョーカー', R.joker ? `${R.joker}枚。どの数字にもなる` : 'なし'], ...D.RULES.filter(([k]) => R[k]).map(([, a, b]) => [a, b]), ...(ban.length ? [['禁止上がり', `最後に ${ban.join('・')} を出すと最下位`]] : []), ...(m.friend || m.play ? [] : [['1位・2位', '賭けの1倍・半分をもらう'], ['3位・4位', '賭けの半分・全部を失う']])]; }
+    if (m.friend || m.play) RULE.blackjack = RULE.blackjack.map(([a, b]) => [a, a === '21に一番近い人' ? '勝ち' : a === '1位が同点' ? '引き分けた人どうしで勝ち' : b]);
     const rows = RULE[m.game] ? RULE[m.game].map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`)
       : O.HAND.map((h, i) => `<li class="${i === now ? 'here' : ''}"><b>${i ? h : '役なし'}</b>${minis(O.explain(ex[i].split(' ').map(card)))}</li>`).reverse();
-    d.className = 'help'; d.innerHTML = `<ol>${rows.join('')}</ol><button>閉じる</button>`;
+    d.className = 'help'; d.innerHTML = `<ol>${rows.join('')}</ol>${m.play ? `<a class="btn" href="rules/${m.game}.html">くわしいルール</a>` : ''}<button>閉じる</button>`;
     document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
   }
 
@@ -351,8 +359,8 @@
     bjMark(''); const hands = [m.mine, ...m.foes.map(p => p.cards)].map(full), win = J.winners(hands), units = J.share(win, 0, 4), show = c => { const n = J.total(c).n; return J.natural(c) ? NAT : n > 21 ? `${n} バースト` : n; };
     let at = 0; m.foes.forEach(p => { p.cards.forEach((_, k) => later(at += 200, () => openCard(p.key + k))); later(at += 300, () => { did(p.at, ''); bjTotal(p.at, p.cards); S.say(); }); at += 500; });
     later(at += 100, () => { FX.pop($('.me .tot'), 1.3); S.say(); });
-    later(at += 1200, () => { if (!units) return FX.burst('引き分け'); app.querySelectorAll('.seat .flip').forEach(e => e.classList.add(win.some(i => e.closest(['.me', '.f0', '.f1', '.f2'][i])) ? 'win' : 'dim')); app.querySelectorAll('.field .flip').forEach(e => e.classList.add('win')); if (win.length > 1) FX.burst(`${win.length}人で山分け`); });
-    later(at += units && win.length < 2 ? 900 : 1300, () => (m.friend ? frEnd : finish)(units, !units ? '引き分け' : units < 0 ? '負け' : win.length > 1 ? '山分け' : '勝ち', [myName(), ...m.foes.map(p => p.name)].map((n, i) => `<div class="cmp trio ${units && win.includes(i) ? 'win' : ''}"><span>${n}</span><b>${show(hands[i])}</b></div>`).join('')));
+    later(at += 1200, () => { if (!units) return FX.burst('引き分け'); app.querySelectorAll('.seat .flip').forEach(e => e.classList.add(win.some(i => e.closest(['.me', '.f0', '.f1', '.f2'][i])) ? 'win' : 'dim')); app.querySelectorAll('.field .flip').forEach(e => e.classList.add('win')); if (win.length > 1) FX.burst(m.play ? '同点' : `${win.length}人で山分け`); });
+    later(at += units && win.length < 2 ? 900 : 1300, () => (m.friend ? frEnd : finish)(units, !units ? '引き分け' : units < 0 ? '負け' : win.length > 1 ? m.play ? '同点で勝ち' : '山分け' : '勝ち', [myName(), ...m.foes.map(p => p.name)].map((n, i) => `<div class="cmp trio ${units && win.includes(i) ? 'win' : ''}"><span>${n}</span><b>${show(hands[i])}</b></div>`).join('')));
   }
 
   // ---- 6. 大富豪（4人）。席は 0＝自分、1〜3＝相手 ----
@@ -458,7 +466,7 @@
   function frLobby() { // 部屋。友達が入るまでは待つ画面、入ったらゲームを選ぶ画面に変わる。選ぶのはホスト（部屋を作った人）
     stop(); const R = Friend.room; if (!R) return frOut(); const typed = $('#frname'), name = typed ? typed.value : data.name, ready = Friend.people().filter(p => p.on).length > 1; m = { game: R.rule.g, friend: {}, lobby: true, ready }; app.className = 'play';
     const games = `<div class="tiles frt">${FRIEND.map(k => `<button class="tile ${k}" data-a="frpick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span>${Friend.seats(k)}人</span></button>`).join('')}</div>`, set = '<div class="group ruler"><button class="line set more" data-a="rules" aria-haspopup="dialog"><span>大富豪のルール</span><em></em></button></div>', who = `<ol class="seats group"></ol><div class="group"><label class="line me-name"><span>名前</span><input id="frname" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="名無し" value="${esc(name)}"></label></div>`, invite = `<button class="go${ready ? '' : ' lime'}" data-a="invite">招待URLを送る</button>`;
-    app.innerHTML = `${frBar('')}<h2 class="lob">${!ready ? '友達を待っています' : R.mine ? 'ゲームを選ぶ' : 'ホストが選んでいます'}</h2><p class="wait lost" hidden></p>${ready ? games + (R.mine ? '' : set) + who + invite : invite + who + games}`; live.textContent = $('.lob').textContent;
+    app.innerHTML = `${frBar('')}<h2 class="lob">${!ready ? '友達を待っています' : R.mine ? 'ゲームを選ぶ' : 'ホストが選んでいます'}</h2><p class="wait cut" hidden></p>${ready ? games + (R.mine ? '' : set) + who + invite : invite + who + games}`; live.textContent = $('.lob').textContent;
     const i = $('#frname'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { data.name = i.value.trim().slice(0, 8); save(); Friend.rename(data.name || '名無し'); }; if (name !== data.name) i.onchange(); frRoom(); frRule();
   }
   function frPick(k) { // ホストがゲームを押すと、下から「始める」が出る。大富豪はここでルールも選べる
@@ -503,7 +511,7 @@
     if (m.lobby && $('.seats')) {
       const l = Friend.people().filter(p => p.on).slice(0, 4), ready = l.length > 1; if (m.ready !== ready && !$('dialog[open]')) return frLobby();
       app.querySelectorAll('.frt .tile').forEach(b => { const k = b.dataset.g, many = k === 'poker' && l.length > 2; b.disabled = !ready || !R.mine || many; b.classList.toggle('on', ready && !R.mine && k === R.rule.g); b.querySelector('span').textContent = many ? '2人まで' : Friend.seats(k) + '人'; });
-      $('.seats').innerHTML = l.map(p => `<li><b>${esc(String(p.name))}</b><span>${[p.u === R.host && 'ホスト', p.u === R.uid && '自分'].filter(Boolean).join('・')}</span></li>`).join(''); $('.play > [data-a=invite], [data-a=invite]').hidden = l.length > 3; $('.lost').hidden = !lost; $('.lost').textContent = lost;
+      $('.seats').innerHTML = l.map(p => `<li><b>${esc(String(p.name))}</b><span>${[p.u === R.host && 'ホスト', p.u === R.uid && '自分'].filter(Boolean).join('・')}</span></li>`).join(''); $('.play > [data-a=invite], [data-a=invite]').hidden = l.length > 3; $('.cut').hidden = !lost; $('.cut').textContent = lost;
     } else if (m.foes && $('.offline')) { $('.offline').textContent = lost; m.foes.forEach((p, i) => $(m.game === 'poker' ? '.seat.foe' : `.f${i}`).classList.toggle('away', !!p.u && !(R.guests[p.u] && R.guests[p.u].on))); }
   }
   function frGame(x) { // 配られた。席は、自分が 0 になるように回す
@@ -659,7 +667,7 @@
   }
   function marketEnd(t) { // 60秒の損益を出してから、最初に選んだ倍率を掛ける
     m.over = true; stop(); const idle = !m.marks.length, k = m.mult; if (idle) m.pl = -E.market.IDLE * E.market.UNIT; marketDraw(); const raw = Math.round(E.market.gain(m.pl) * m.stake), sum = raw * k; FX.burst(idle ? '売買なし' : t); S.close();
-    later(1050, () => later(raw && k > 1 ? FX.times(sign(raw), k, sign(sum), sum > 0) : 250, () => { const n = m.marks.filter(x => x.v).length; finish(sum / m.stake, sum > 0 ? '勝ち' : sum < 0 ? '負け' : '変わらず', `<p>${m.play ? '' : `${sign(raw)} × ${k}倍`}${n ? `　${n}回　${Math.min(60, Math.round(m.t))}秒` : '　売買なし'}</p>`); }));
+    later(1050, () => later(raw && k > 1 ? FX.times(sign(raw), k, sign(sum), sum > 0) : 250, () => { const n = m.marks.filter(x => x.v).length; finish(sum / m.stake, sum > 0 ? '勝ち' : sum < 0 ? '負け' : '変わらず', `<p>${m.play ? '' : `${sign(raw)} × ${k}倍`}${n ? `${m.play ? '' : '　'}${n}回　${Math.min(60, Math.round(m.t))}秒` : `${m.play ? '' : '　'}売買なし`}</p>`); }));
   }
 
   // ---- 操作 ----
