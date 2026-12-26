@@ -35,10 +35,15 @@
   const anim = (el, k, o) => el && !calm && el.animate ? el.animate(k, o) : null;
   const pop = (el, s = 1.18) => anim(el, [{ transform: 'scale(1)' }, { transform: `scale(${s})` }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' });
   const shake = (el, n = 8) => anim(el, [0, -n, n, -n * .6, n * .6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 380 });
+  // 大きな文字を1文字ずつ叩きつける。空白で行を分け、長い言葉は画面に収まる大きさにする
+  function letters(box, text, max) {
+    const lines = text.split(' '); let k = 0; box.style.fontSize = `min(${max}px, ${(88 / Math.max(...lines.map(l => [...l].reduce((a, c) => a + (/[ -~±−]/.test(c) ? .66 : 1.04), 0)))).toFixed(1)}vw)`; box.setAttribute('aria-label', text);
+    lines.forEach((l, i) => { if (i) box.append(' '); const p = document.createElement('span'); p.className = 'ln'; box.append(p); for (const c of l) { const s = document.createElement('span'); s.className = 'ch'; s.textContent = s.dataset.c = c; p.append(s); anim(s, [{ transform: 'scale(2.6)', opacity: 0 }, { transform: 'scale(.92)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 1 }], { duration: 190, delay: Math.min(k++ * 34, 240), fill: 'backwards', easing: 'ease-in' }); } });
+  }
   function burst(text, cls = '') { // 画面の真ん中に大きく出す言葉
-    const e = document.createElement('p'); e.className = 'burst ' + cls; e.textContent = text; document.body.append(e);
-    anim(e, [{ transform: 'translateY(-50%) scale(.8)', opacity: 0 }, { transform: 'translateY(-50%)', opacity: 1, offset: .15 }, { transform: 'translateY(-50%)', opacity: 1, offset: .88 }, { transform: 'translateY(-50%) scale(.96)', opacity: 0 }], { duration: 900, fill: 'forwards' });
-    setTimeout(() => e.remove(), 900);
+    const e = document.createElement('p'); e.className = 'burst ' + cls; letters(e, text, 76); document.body.append(e);
+    anim(e, [{ opacity: 1 }, { opacity: 1, offset: .86 }, { opacity: 0 }], { duration: 950, fill: 'forwards' });
+    setTimeout(() => e.remove(), 950);
   }
   function flash(color) { const e = document.createElement('div'); e.className = 'flash'; e.style.background = color; document.body.append(e); anim(e, [{ opacity: .45 }, { opacity: 0 }], { duration: 320, fill: 'forwards' }); setTimeout(() => e.remove(), calm ? 60 : 320); }
   // ---- 大富豪の演出。画面の上に重ねるだけで、押す操作はじゃましない ----
@@ -75,9 +80,8 @@
   }
   function goal(p, name) { // 上がったとき：1位は王冠と紙吹雪、2位は小さめ、3位と4位は静かに落ちる
     const ms = p ? 1300 : 2000, e = over(null, ms), t = document.createElement('div'); e.classList.add('goal', 'g' + p); t.className = 'gt';
-    t.innerHTML = (p ? '' : '<svg viewBox="0 0 100 60" aria-hidden="true"><path d="M6 56V14l24 20L50 4l20 30 24-20v42z" fill="#0d0d0f"/></svg>') + `<b>${name}</b>`; e.append(t);
-    if (p < 2) { anim(t, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 420, easing: 'ease-out' }); }
-    else anim(t, [{ transform: 'translateY(-60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'ease-in' });
+    t.innerHTML = (p ? '' : '<svg viewBox="0 0 100 60" aria-hidden="true"><path d="M6 56V14l24 20L50 4l20 30 24-20v42z" fill="#0d0d0f"/></svg>') ; const w = document.createElement('b'); t.append(w); letters(w, name, p ? 104 : 116); e.append(t);
+    if (p === 3) anim(t, [{ transform: 'none' }, { transform: 'none', offset: .55 }, { transform: 'translateY(26px) rotate(7deg)' }], { duration: 800, fill: 'forwards', easing: 'ease-in' });
     if (p === 0) { const s = t.querySelector('svg'); anim(s, [{ transform: 'translateY(-300px) rotate(-30deg)' }, { transform: 'translateY(8px) rotate(4deg)', offset: .7 }, { transform: 'none' }], { duration: 620, delay: 200, fill: 'backwards', easing: 'ease-in' }); flash(LIME); S.crown(); buzz([40, 60, 40, 60, 120]);
       for (let i = 0; i < 36; i++) { const x = (Math.random() - .5) * innerWidth; bit(e, 'paper', { background: ['#0d0d0f', WHITE, CORAL][i % 3], left: `calc(50% + ${x}px)` }, [{ transform: 'translateY(-20px) rotate(0)' }, { transform: `translateY(${innerHeight + 40}px) rotate(${360 + Math.random() * 540}deg)` }], { duration: 1100 + Math.random() * 800, delay: Math.random() * 500, easing: 'linear' }); } }
     else if (p === 1) { rays(e, 16, 190, [LIME, WHITE], 900); S.raise(); buzz(60); } else { S.fall(); buzz(80); }
