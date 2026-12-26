@@ -3,17 +3,19 @@
   'use strict';
   const SAME = { daifugo: 'poker' }; // 専用の曲が決まるまで、同じ曲を使う
   const RATE = [1, 1.05, 1.1], VOL = .4; // ピンチのとき（1・2）は少し速くなる
-  const el = new Audio(); el.loop = true;
+  const el = new Audio(); el.loop = true; el.preload = 'auto';
   let on = true, name = null, now = null, got = null, hot = 0, gain = null, ready = false, timer = 0, last = -1, still = 0; const files = {};
   const fade = (v, sec) => { if (gain) gain.gain.setTargetAtTime(v, gain.context.currentTime, sec / 3); };
   const wanted = () => on && !document.hidden ? name : null;
-  // 曲は先に全部読み込んでおく。途中で電波が切れたり、頭に戻れなかったりして止まるのを防ぐ
+  // 曲は読み込みながら鳴らす。途中で止まった曲（broken）だけ、全部読み込んでから鳴らし直す
+  const broken = {};
   const file = n => files[n] = files[n] || fetch(`music/${n}.mp3`).then(x => { if (!x.ok) throw new Error(x.status); return x.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete files[n]; throw e; });
   function sync() { // いま流すべき曲と、実際に流れている曲を合わせる。曲を変えるときは一度小さくする
     clearTimeout(timer); if (!ready) return; const want = wanted();
     if (want !== now && !el.paused) { fade(0, .25); timer = setTimeout(() => { el.pause(); sync(); }, 280); return; }
-    if (!want) return; now = want; if (got === want) return start();
-    file(SAME[want] || want).then(url => { if (now !== want || got === want || wanted() !== want) return; got = want; el.src = url; start(); }).catch(() => { /* 下の見張りがもう一度試す */ });
+    if (!want) return; now = want; if (got === want) return start(); const n = SAME[want] || want;
+    if (!broken[n]) { got = want; el.src = `music/${n}.mp3`; return start(); }
+    file(n).then(url => { if (now !== want || got === want || wanted() !== want) return; got = want; el.src = url; start(); }).catch(() => { /* 下の見張りがもう一度試す */ });
   }
   function start() { const c = gain.context; if (c.state !== 'running') c.resume().catch(() => {}); el.defaultPlaybackRate = el.playbackRate = RATE[hot]; if (el.paused) el.play().catch(() => {}); fade(VOL, 1); }
   // 見張り。流れているはずなのに止まっていたら、鳴らし直す
@@ -21,7 +23,7 @@
     const want = wanted(); if (!ready || !want) { last = -1; still = 0; return; } if (want !== now || got !== want) return sync();
     if (gain.context.state !== 'running') return start(); // まだ許可が出ていない、または電話などで中断された
     still = !el.paused && el.currentTime !== last ? 0 : still + 1; last = el.currentTime; if (!still) return;
-    if (el.error || still > 3) { got = null; still = 0; el.pause(); sync(); } else start();
+    if (el.error || still > (el.networkState === 2 ? 10 : 3)) { broken[SAME[want] || want] = 1; got = null; still = 0; el.pause(); sync(); } else start();
   }, 1000);
   function open() { // 開いたときに曲を読み込んでおく。すぐ鳴らせるブラウザなら、その場で鳴る
     const c = FX.wake(); if (!c || ready) return; ready = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(c.destination);
