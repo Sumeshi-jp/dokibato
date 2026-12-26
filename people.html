@@ -15,13 +15,15 @@
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; } .rows p { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 12px; font-size: 15px; } .rows small { color: var(--sub); font-size: 13px; } .rows i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--lime); min-width: 1px; } .rows .bg { height: 10px; background: var(--card); border-radius: 0 4px 4px 0; }
 .days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; } .days li { display: grid; grid-template-rows: 20px 140px 22px; text-align: center; font-size: 12px; color: var(--sub); } .days b { color: var(--text); font-weight: 600; } .days div { display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); } .days i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--lime); }
 .dash .sub { margin: 0; font-size: 13px; line-height: 1.6; }
+.key { max-width: 360px; width: 100%; margin: 8vh auto 0; display: grid; gap: 14px; } .key label { display: grid; gap: 6px; font-size: 14px; color: var(--sub); } .key input { width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--soft); color: var(--text); font: 17px/1.2 var(--font); } .key button { min-height: 52px; margin-top: 4px; } .key p { margin: 0; min-height: 20px; font-size: 14px; color: var(--coral); text-align: center; }
 </style>
 </head>
 <body>
 <!-- 作った人が見るためのページ。ゲームからはリンクしていない。数だけを出し、名前は出さない -->
 <main class="dash">
-  <header><h1>運営ダッシュボード</h1><button id="again">更新</button></header>
-  <div id="out"><p class="sub" role="status">読み込んでいます</p></div>
+  <header><h1>運営ダッシュボード</h1><button id="again" hidden>更新</button></header>
+  <form class="key" id="key" hidden><label>ID<input id="who" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label>パスワード<input id="word" type="password" autocomplete="current-password" required></label><button class="lime">開く</button><p id="no" role="alert"></p></form>
+  <div id="out"></div>
 </main>
 <script src="engine.js"></script>
 <script src="net.js"></script>
@@ -39,7 +41,20 @@
       <p class="sub" style="margin-top:20px">スマホやパソコンごとに1人と数えます。遊びモード・友達の部屋・引き分けは対戦数に入りません。${all > base ? `内訳は、最近開いた${n(base)}人分です。` : ''}</p>`;
   }
   async function load() { $('#again').disabled = true; try { draw(await RateNet.everyone()); } catch { $('#out').innerHTML = '<p class="sub" role="status">読み込めませんでした。少し待って「更新」を押してください</p>'; } $('#again').disabled = false; }
-  $('#again').onclick = load; load();
+  // のぞき見よけの鍵。数字のもとは順位表と同じ場所にあるので、本当に隠したい数字はここに足さない
+  const SALT = '0ef8b00439a71a2143999f1093d18ca9', HASH = 'f6e8d5fd94ea13817dfe5a21b71c5de7eb3d8dc0595c78265edd2294f9572430', KEEP = 'rate-battle-ops', hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  async function match(id, word) {
+    const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(`${id}\n${word}`), 'PBKDF2', false, ['deriveBits']);
+    return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: Uint8Array.from(SALT.match(/../g), x => parseInt(x, 16)) }, k, 256)) === HASH;
+  }
+  function open() { $('#key').remove(); $('#again').hidden = false; $('#out').innerHTML = '<p class="sub" role="status">読み込んでいます</p>'; load(); }
+  $('#again').onclick = load;
+  if (sessionStorage.getItem(KEEP) === SALT) open(); else $('#key').hidden = false; // 同じタブでは、入れ直さなくてよい
+  if ($('#key')) $('#key').onsubmit = async e => {
+    e.preventDefault(); const b = $('#key button'); b.disabled = true; $('#no').textContent = '';
+    if (await match($('#who').value.trim(), $('#word').value)) { sessionStorage.setItem(KEEP, SALT); return open(); }
+    b.disabled = false; $('#word').value = ''; $('#no').textContent = 'IDかパスワードが違います';
+  };
 </script>
 </body>
 </html>
