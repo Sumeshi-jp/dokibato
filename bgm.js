@@ -3,7 +3,7 @@
   'use strict';
   const SAME = {}; // 専用の曲がないゲームは { ゲーム: 借りる曲 } と書く
   const RATE = [1, 1.05, 1.1], VOL = .4; // ピンチのとき（1・2）は少し速くなる
-  const el = new Audio(); el.loop = true; el.preload = 'auto';
+  const el = new Audio(); el.loop = true; el.preload = 'auto'; el.preservesPitch = el.webkitPreservesPitch = false; // 音の高さを保ったまま速くすると、音がざらつく
   let on = true, name = null, now = null, got = null, hot = 0, gain = null, ready = false, timer = 0, last = -1, still = 0; const files = {};
   const fade = (v, sec) => { if (gain) gain.gain.setTargetAtTime(v, gain.context.currentTime, sec / 3); };
   const wanted = () => on && !document.hidden ? name : null;
@@ -26,7 +26,7 @@
     if (el.error || still > (el.networkState === 2 ? 10 : 3)) { broken[SAME[want] || want] = 1; got = null; still = 0; el.pause(); sync(); } else start();
   }, 1000);
   function open() { // 開いたときに曲を読み込んでおく。すぐ鳴らせるブラウザなら、その場で鳴る
-    const c = FX.wake(); if (!c || ready) return; ready = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(c.destination);
+    const c = FX.wake(); if (!c || ready) return; ready = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(FX.out());
   }
   // 鳴らしてよくなるのは、画面を一度押してから。スマホは指を離したときに許可が出るので、両方で試す
   for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(n, () => { open(); if (ready && (el.paused || FX.wake().state !== 'running')) sync(); }, true);
