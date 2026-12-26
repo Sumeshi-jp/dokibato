@@ -1,0 +1,184 @@
+// 3つのゲームのルールとボット。画面には触らない。
+(function (root) {
+  'use strict';
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  function rng(seed) { // 種が同じなら同じ乱数になる
+    let a = seed >>> 0;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const gauss = r => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r());
+
+  // 相手はレート±50から選ぶ（マイナスでも同じ）。強さ（0〜1）はレートで決まり、400で0、2800で最大
+  const skill = rate => clamp((rate - 400) / 2400, 0, 1);
+
+  // ---- 1. ポーカー（テキサスホールデム、1対1） ----
+  // 札は 0〜51。4で割った商が数字（0=2 … 12=A）、余りがマーク
+  const RANK = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'], SUIT = ['♠', '♥', '♦', '♣'];
+  const HAND = ['ハイカード', 'ワンペア', 'ツーペア', 'スリーカード', 'ストレート', 'フラッシュ', 'フルハウス', 'フォーカード', 'ストレートフラッシュ'];
+  const rank = c => c >> 2, suit = c => c & 3;
+  function score5(cards) { // 5枚以下の強さ。大きいほど強い
+    const n = new Array(13).fill(0); for (const c of cards) n[rank(c)]++;
+    const g = []; for (let k = 4; k > 0; k--) for (let v = 12; v >= 0; v--) if (n[v] === k) g.push(v);
+    const a = n[g[0]], b = g.length > 1 ? n[g[1]] : 0, five = cards.length === 5, flush = five && cards.every(c => suit(c) === suit(cards[0]));
+    let straight = five && g.length === 5 && g[0] - g[4] === 4; if (five && g.length === 5 && g[0] === 12 && g[1] === 3) { straight = true; g.push(g.shift()); g[4] = -1; } // A2345
+    const type = straight && flush ? 8 : a === 4 ? 7 : a === 3 && b === 2 ? 6 : flush ? 5 : straight ? 4 : a === 3 ? 3 : a === 2 && b === 2 ? 2 : a === 2 ? 1 : 0;
+    let s = type; for (let k = 0; k < 5; k++) s = s * 14 + (k < g.length ? g[k] + 1 : 0); return s;
+  }
+  const typeOf = s => Math.floor(s / 537824); // 14の5乗
+  function evaluate(cards) { // 7枚までから一番強い5枚を選ぶ
+    let best = -1, five = cards;
+    if (cards.length <= 5) best = score5(cards);
+    else { const n = cards.length, skip = n - 5; for (let a = 0; a < n; a++) for (let b = skip === 2 ? a + 1 : n; b < (skip === 2 ? n : n + 1); b++) { const h = cards.filter((_, i) => i !== a && i !== b), s = score5(h); if (s > best) { best = s; five = h; } } }
+    return { score: best, type: typeOf(best), name: HAND[typeOf(best)], cards: five };
+  }
+  // どの札で何の役になったか。core＝役を作っている札、rest＝残りの札（同じ役のときの比べ合いに使う）
+  function explain(cards) {
+    const e = evaluate(cards), n = {}, R = c => RANK[rank(c)]; e.cards.forEach(c => { n[rank(c)] = (n[rank(c)] || 0) + 1; });
+    const five = e.cards.slice().sort((a, b) => n[rank(b)] - n[rank(a)] || rank(b) - rank(a)), run = e.type === 4 || e.type === 8;
+    if (run) { five.reverse(); if (rank(five[4]) === 12 && rank(five[0]) === 0 && rank(five[3]) === 3) five.unshift(five.pop()); }
+    const core = e.type >= 4 && e.type !== 7 ? five : e.type ? five.filter(c => n[rank(c)] > 1) : five.slice(0, 1), rest = five.filter(c => !core.includes(c)), a = R(five[0]);
+    const text = [`役なし ${a}`, `${a}のワンペア`, `${a}と${R(five[2] ?? five[0])}のツーペア`, `${a}のスリーカード`, `${a}〜${R(five[4] ?? five[0])}のストレート`, `${SUIT[suit(five[0])]}のフラッシュ`, `${a}と${R(five[3] ?? five[0])}のフルハウス`, `${a}のフォーカード`, `${a}〜${R(five[4] ?? five[0])}のストレートフラッシュ`][e.type];
+    return { score: e.score, type: e.type, name: e.name, core, rest, five, text };
+  }
+  const poker = {
+    explain,
+    RANK, SUIT, HAND, rank, suit, evaluate, MAX: 4, OPEN: [0, 3, 4, 5],
+    // 性格：bluff=弱くても賭ける割合、bet=自分から賭ける目安、tight=降りやすさ
+    STYLES: [{ name: '堅実', bluff: .12, bet: .58, tight: .04 }, { name: '慎重', bluff: .04, bet: .64, tight: .09 }, { name: '強気', bluff: .22, bet: .52, tight: .01 }, { name: 'ブラフ好き', bluff: .34, bet: .58, tight: .03 }],
+    deal(r) { const d = Array.from({ length: 52 }, (_, i) => i); for (let i = 0; i < 9; i++) { const j = i + Math.floor(r() * (52 - i)); [d[i], d[j]] = [d[j], d[i]]; } return { me: d.slice(0, 2), bot: d.slice(2, 4), board: d.slice(4, 9) }; },
+    // 自分の手札と場の札だけから勝つ確率を見積もる。相手が賭けてきたほど、強い手を持っていると考える
+    winProb(r, hole, board, foeBets, n = 220) {
+      const left = []; for (let i = 0; i < 52; i++) if (!hole.includes(i) && !board.includes(i)) left.push(i);
+      let win = 0, all = 0; const need = 5 - board.length;
+      for (let k = 0; k < n; k++) {
+        for (let i = 0; i < 2 + need; i++) { const j = i + Math.floor(r() * (left.length - i)); [left[i], left[j]] = [left[j], left[i]]; }
+        const b = board.concat(left.slice(2, 2 + need)), foe = [left[0], left[1]], x = evaluate(hole.concat(b)).score, y = evaluate(foe.concat(b)).score; let w = 1;
+        if (foeBets) w += foeBets * (board.length ? 0.6 * Math.min(3, evaluate(foe.concat(board)).type) : (rank(foe[0]) === rank(foe[1]) ? 1.2 : 0) + (rank(foe[0]) + rank(foe[1])) / 24);
+        all += w; win += x > y ? w : x === y ? w / 2 : 0;
+      }
+      return win / all;
+    },
+    // mine / foe：それぞれが出した額（賭けの何倍か）
+    TRUST: 0.3, // 相手の賭けをどれだけ「強い手だ」と受け取るか
+    act(r, p, mine, foe, canRaise, style, sk = 1) { // 弱い相手ほど、自分から賭けず、降りずについてくる
+      if (r() < (1 - sk) * 0.9) return foe > mine ? (p < 0.15 ? 'fold' : 'call') : canRaise && p > 0.85 ? 'raise' : 'check';
+      p += (r() - 0.5) * 0.08;
+      if (foe > mine) { if (p < (foe - mine) / (2 * foe) + style.tight - 0.03) return 'fold'; return canRaise && (p > 0.62 ? r() < 0.8 : r() < style.bluff * 0.3) ? 'raise' : 'call'; }
+      return canRaise && (p > style.bet ? r() < 0.8 : r() < style.bluff) ? 'raise' : 'check';
+    },
+    mood(r, p, sk = 1) { return r() < (p < 0.5 ? 0.7 - 0.35 * sk : 0.1 + 0.25 * sk) ? // 強い相手ほど表情に出ない
+       'sweat' : r() < 0.5 ? 'grin' : 'flat'; }
+  };
+
+  // ---- 2. 爆弾チキン ----
+  const bomb = {
+    GOAL: 9, MIN: 0.8,
+    fuse: r => 2 + r() * 15,
+    mult: t => t < 7 ? 1 : t < 13 ? 2 : 3,
+    // 一番得な持ち時間の表。state＝自分がためた時間×相手がためた時間（0.2秒きざみ）。終盤から逆算する
+    plan() {
+      if (this.table) return this.table; const D = 0.2, G = Math.round(this.GOAL / D), L = Math.round(this.MIN / D), V = [], H = [];
+      const alive = t => t <= 2 ? 1 : Math.max(0, (17 - t) / 15); for (let a = 0; a <= G; a++) { V.push([]); H.push([]); }
+      for (let sum = 2 * G - 2; sum >= 0; sum--) for (let a = Math.max(0, sum - G + 1); a <= Math.min(G - 1, sum); a++) {
+        const b = sum - a, s0 = alive(sum * D); if (!s0) { V[a][b] = -3; H[a][b] = L; continue; }
+        let best = -9, hold = L, lost = 0;
+        for (let h = 1; a + h <= G; h++) {
+          lost += (alive((sum + h - 1) * D) - alive((sum + h) * D)) / s0 * this.mult((sum + h - 0.5) * D); if (h < L && a + h < G) continue;
+          const v = alive((sum + h) * D) / s0 * (a + h === G ? this.mult((sum + h) * D) : -V[b][a + h]) - lost; if (v > best) { best = v; hold = h; }
+        }
+        V[a][b] = best; H[a][b] = hold;
+      }
+      return this.table = { V, H, D, G };
+    },
+    hold(r, t, mine, foe, sk = 1) { // ボットが何秒持つか。強いほど、得な持ち方を選ぶ
+      if (r() > sk) return this.MIN + r() * 5; const p = this.plan(), k = x => Math.min(p.G - 1, Math.max(0, Math.round(x / p.D))), h = p.H[k(mine)][k(foe)] * p.D;
+      return mine + h >= this.GOAL - 0.3 ? 99 : Math.max(this.MIN, h + (r() - 0.5) * 0.4);
+    }
+  };
+
+  // ---- 3. ひとり相場（相手なし。賭けたレートが値動きで増減する） ----
+  const market = {
+    SEC: 60, TPS: 10, PRE: 150, UNIT: 60, FEE: 1.5, LEVS: [1, 2, 3], IDLE: 0.2,
+    // レートが高いほど流れが弱く、ダマシが多い
+    ease(rate) { return clamp(1.1 - (rate - 1000) / 1400, 0.2, 1.3); },
+    path(r, ease = 1) {
+      const n = this.PRE + this.SEC * this.TPS + 1, price = [1000], trend = 0.3 + 0.3 * ease; let left = 0, drift = 0, anchor = 1000, fake = 0;
+      for (let i = 1; i < n; i++) {
+        if (left-- <= 0) {
+          left = 30 + Math.floor(r() * 70); const k = r(); anchor = price[i - 1]; fake = 0; drift = 0;
+          if (k < trend) drift = (r() < 0.5 ? -1 : 1) * (0.2 + r() * 0.34) * (0.5 + 0.5 * ease);
+          else if (k > trend + (1 - trend) * 0.45) fake = (r() < 0.5 ? -1 : 1) * 1.1;
+        }
+        let d = drift + gauss(r) * 1.1;
+        if (!drift) d += (anchor - price[i - 1]) * 0.05;
+        if (fake) { d += fake; if (Math.abs(price[i - 1] - anchor) > 10) fake = 0; }
+        price.push(Math.max(100, price[i - 1] + d));
+      }
+      return price;
+    },
+    // 60秒間で取った値幅×倍率が、そのままレートの増減になる（UNIT で割って単位をそろえる。上限・下限なし）
+    gain(points, mult = 1) { return points / this.UNIT * mult; }
+  };
+
+  // ---- 4. ブラックジャック（毎回52枚を切り直す。札番号はポーカーと同じ） ----
+  const blackjack = {
+    deck(r) { const d = Array.from({ length: 52 }, (_, i) => i); for (let i = 51; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; },
+    total(cards) { // soft：Aを11として数えている
+      let n = 0, a = 0; for (const c of cards) { const v = rank(c); if (v === 12) { a++; n += 11; } else n += Math.min(10, v + 2); }
+      while (n > 21 && a) { n -= 10; a--; } return { n, soft: a > 0 };
+    },
+    natural(cards) { return cards.length === 2 && blackjack.total(cards).n === 21; },
+    // 相手がもう1枚もらうか。cards は場の札＋手札。弱い相手ほど、やめどきがぶれる
+    BEST: 16,
+    wants(r, cards, sk = 1) { const { n, soft } = blackjack.total(cards); return n < 21 && n < (r() < sk ? blackjack.BEST + (soft ? 2 : 0) : 12 + Math.floor(r() * 8)); },
+    // 2人の比べ合い。1：勝ち、-1：負け、0：引き分け（2人とも21を超えたときも）
+    versus(me, foe) {
+      const x = blackjack.total(me).n, y = blackjack.total(foe).n; if (x > 21 || y > 21) return (y > 21) - (x > 21);
+      return Math.sign(x - y) || blackjack.natural(me) - blackjack.natural(foe);
+    }
+  };
+
+  // ---- 5. ハイ＆ロー（相手なし。次の札が上か下かを当て続け、好きなところで降りる） ----
+  const hilo = {
+    MAX: 10, // 10倍になったら自動で降りる
+    deck: r => { const d = Array.from({ length: 52 }, (_, i) => i); for (let i = 51; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; },
+    // 当たったときに何倍になるか。使った札は計算に入れないので、残りの札を数えると得になる。レートが高いほど少し渋い
+    step(card, up, rate = 1000) { const k = rank(card), n = up ? 12 - k : k; return n ? 1 + (12 / n - 1) * (1 - 0.1 * clamp((rate - 1000) / 1800, 0, 1)) : 0; },
+    judge(card, next, up) { const d = rank(next) - rank(card); return d ? ((d > 0) === up ? 1 : -1) : 0; } // 1：当たり、-1：はずれ、0：同じ数字
+  };
+
+  // ---- ボット5万体。種が決まった乱数から作るので、どの端末でも同じ顔ぶれになり、保存もいらない ----
+  const people = {
+    N: 50000, GAMES: ['poker', 'blackjack', 'hilo', 'bomb', 'market'], cache: {},
+    day: () => Math.floor(Date.now() / 864e5),
+    names() {
+      if (this.list) return this.list; const r = rng(20261226), pick = a => a[Math.floor(r() * a.length)], seen = new Set(), out = [];
+      const nick = 'haru ゆうた さとけん mimi たくみ なな りく あおい そうた ひなた れん ゆい かず まさ とも しん けんた みさき ryo kaito yuki sora rin taku nao leo kei jun ren hina mei aki shun riku momo koko moka luna noa kuro shiro tama ぽち みけ ちび もち おもち だいふく きなこ あんこ わさび しらす たこ いくら まぐろ さば ねぎ ごま みそ むぎ つむぎ こむぎ くるみ すず ゆず れもん もも りんご みかん ぶどう めろん バナナ プリン ラムネ ソーダ ココア もなか カヌレ マカロン クッキー ラテ モカ'.split(' ');
+      const head = '眠い 無敗の 夜の 朝の 週末 深夜の 本気の 元 暴走 謎の 通りすがり 赤い 青い 黒い 白い 最強 最弱 流浪の 孤高の 腹ペコ 強気な 弱気な 笑う 踊る 走る 二代目 自称 隣の 伝説の 省エネ'.split(' '), tail = 'ねこ いぬ クマ たぬき きつね パンダ ペンギン うさぎ カピバラ サメ タコ カニ カラス ハト ゴリラ 侍 忍者 店長 部長 先輩 後輩 博士 船長 係長 大家 おにぎり ラーメン カレー 餃子 寿司 焼肉 たい焼き 豆腐 納豆 こたつ 布団 自転車'.split(' ');
+      while (out.length < this.N) {
+        const k = r(); let s = k < .05 ? pick(nick) : k < .62 ? pick(nick) + Math.floor(r() * 1000) : k < .84 ? pick(nick) + '_' + pick('abcdefghijklmnopqrstuvwxyz'.split('')) + Math.floor(r() * 100) : k < .92 ? pick(nick) + pick(['さん', 'くん', '丸', '太郎', '姫', '王', '改', '@休止中']) : pick(head) + pick(tail);
+        if (seen.has(s)) s += Math.floor(r() * 1e4); if (s.length > 10 || seen.has(s)) continue; seen.add(s); out.push(s);
+      }
+      return this.list = out;
+    },
+    // そのゲームの全員のレート。多くは1000前後で、上も下も少しだけ遠くまで広がる。日ごとに少し動く
+    table(game, day = this.day()) {
+      const key = game + day; if (this.cache[key]) return this.cache[key]; const r = rng(7919 * (this.GAMES.indexOf(game) + 1)), rate = new Int32Array(this.N), order = new Uint32Array(this.N);
+      for (let i = 0; i < this.N; i++) { const z = Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r()); rate[i] = Math.round(1000 + 450 * (z + .15 * z * Math.abs(z)) + 30 * Math.sin(i * 1.7 + day * .9)); order[i] = i; }
+      order.sort((a, b) => rate[b] - rate[a] || a - b); return this.cache[key] = { rate, order };
+    },
+    above(game, rate) { const { rate: v, order: o } = this.table(game); let a = 0, b = this.N; while (a < b) { const c = (a + b) >> 1; if (v[o[c]] > rate) a = c + 1; else b = c; } return a; }, // 自分より上の人数
+    rank(game, rate) { return this.above(game, rate) + 1; },
+    get(game, id) { // 名前・レート・戦績・性格。勝率はレートが高いほど少し高い
+      const rate = this.table(game).rate[id], q = rng(id * 5 + this.GAMES.indexOf(game) + 11), n = Math.round(12 + 900 * q() ** 3 + Math.abs(rate - 1000) / 8), win = Math.round(n * clamp(.5 + (rate - 1000) / 14000 + (q() - .5) * .06, .2, .8)); return { id, name: this.names()[id], rate, win, lose: n - win, style: id % 4 };
+    },
+    // レートの近い相手（±50）。少なければ、いちばん近い10人から選ぶ
+    find(r, game, rate, not = -1) {
+      const o = this.table(game).order; let a = this.above(game, rate + 50), b = this.above(game, rate - 51); if (b - a < 10) { a = clamp(this.above(game, rate) - 5, 0, this.N - 10); b = a + 10; }
+      let id; do id = o[a + Math.floor(r() * (b - a))]; while (id === not); return this.get(game, id);
+    }
+  };
+
+  root.RateEngine = { skill, rng, clamp, poker, bomb, market, blackjack, hilo, people };
+  if (typeof module !== 'undefined') module.exports = root.RateEngine;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
