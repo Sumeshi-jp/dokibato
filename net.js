@@ -41,10 +41,10 @@ const RateNet = (function () {
     const [top, up, down] = await Promise.all([get(orderBy(game, 'desc'), limit(11)), get(where(game, '>', rate), orderBy(game), limit(4)), get(where(game, '<=', rate), orderBy(game, 'desc'), limit(4))]);
     await count(game, rate); return (cache[key] = { at: Date.now(), v: { top, up, down } }).v;
   }
-  // 登録した人数（people.html 用）。名前を決めた人・開いた人全部・今日開いた人
-  async function total() {
-    const c = await connect(), { query, where, getCount } = c.f, day = new Date(); day.setHours(0, 0, 0, 0); const n = async (...q) => (await getCount(query(c.all, ...q))).data().count;
-    const [named, all, today] = await Promise.all([n(where('name', '>', '')), n(), n(where('at', '>=', day))]); return { named, all, today };
+  // 運営ダッシュボード（people.html）用。名前は「決めたかどうか」だけを返す。読み取り回数を抑えるため、最近開いた1000人まで
+  async function everyone() {
+    const c = await connect(), { query, orderBy, limit, getDocs, getCount } = c.f, [all, docs] = await Promise.all([getCount(c.all), getDocs(query(c.all, orderBy('at', 'desc'), limit(1000)))]);
+    return { all: all.data().count, list: docs.docs.map(d => { const x = d.data(), rec = Array.isArray(x.rec) ? x.rec.map(int) : []; return { named: !!x.name, at: x.at && x.at.toMillis ? x.at.toMillis() : 0, games: GAMES.map((g, i) => ({ n: (rec[i * 2] || 0) + (rec[i * 2 + 1] || 0), rate: int(x[g]) })) }; }) };
   }
-  return { account, push, count, around, total, above: game => above[game] || 0 };
+  return { account, push, count, around, everyone, above: game => above[game] || 0 };
 })();

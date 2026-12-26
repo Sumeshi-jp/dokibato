@@ -4,25 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>登録した人数 - ドキバト</title>
+<title>運営ダッシュボード - ドキバト</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
+<style>
+.dash { max-width: 960px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 40px; display: grid; gap: 28px; }
+.dash header { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .dash h1 { font-size: clamp(20px, 6vw, 26px); white-space: nowrap; line-height: 1.2; } .dash h2 { margin: 0 0 12px; font-size: 17px; font-weight: 600; } .dash header button { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; } .stats p { margin: 0; padding: 16px; border-radius: 14px; background: var(--card); } .stats span { display: block; font-size: 14px; color: var(--sub); } .stats b { display: block; margin-top: 6px; font: 700 44px/1 var(--num); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 28px; } .two > section { min-width: 0; }
+.rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; } .rows p { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 12px; font-size: 15px; } .rows small { color: var(--sub); font-size: 13px; } .rows i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--lime); min-width: 1px; } .rows .bg { height: 10px; background: var(--card); border-radius: 0 4px 4px 0; }
+.days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; } .days li { display: grid; grid-template-rows: 20px 140px 22px; text-align: center; font-size: 12px; color: var(--sub); } .days b { color: var(--text); font-weight: 600; } .days div { display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); } .days i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--lime); }
+.dash .sub { margin: 0; font-size: 13px; line-height: 1.6; }
+</style>
 </head>
 <body>
-<!-- 作った人が人数を見るためのページ。ゲームからはリンクしていない。数だけを出し、名前は出さない -->
-<main class="home">
-  <h1>登録した人数</h1>
-  <div class="group">
-    <p class="line"><span>ニックネームを決めた人</span><b class="num" id="named">…</b></p>
-    <p class="line"><span>開いた人（全部）</span><b class="num" id="all">…</b></p>
-    <p class="line"><span>今日開いた人</span><b class="num" id="today">…</b></p>
-  </div>
-  <p class="sub" id="msg" role="status">スマホやパソコンごとに1人と数えます</p>
+<!-- 作った人が見るためのページ。ゲームからはリンクしていない。数だけを出し、名前は出さない -->
+<main class="dash">
+  <header><h1>運営ダッシュボード</h1><button id="again">更新</button></header>
+  <div id="out"><p class="sub" role="status">読み込んでいます</p></div>
 </main>
 <script src="engine.js"></script>
 <script src="net.js"></script>
 <script>
-  RateNet.total().then(x => { for (const k in x) document.getElementById(k).textContent = x[k]; }).catch(() => { document.getElementById('msg').textContent = '数えられませんでした。少し待って読み込み直してください'; });
+  const DAY = 864e5, NAME = { poker: 'ポーカー', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場', daifugo: '大富豪' }, G = RateEngine.people.GAMES, $ = s => document.querySelector(s), n = v => v.toLocaleString('ja-JP');
+  const row = (name, v, max, note) => `<li><p><span>${name}</span><span><b class="num">${n(v)}</b> <small>${note}</small></span></p><div class="bg"><i style="width:${max ? v / max * 100 : 0}%"></i></div></li>`, pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '−';
+  function draw({ all, list }) {
+    const start = new Date().setHours(0, 0, 0, 0), total = p => p.games.reduce((a, g) => a + g.n, 0), since = d => list.filter(p => p.at >= start - d * DAY).length, named = list.filter(p => p.named).length, played = list.filter(p => total(p)), deep = list.filter(p => total(p) >= 10).length, battles = list.reduce((a, p) => a + total(p), 0);
+    const games = G.map((g, i) => ({ name: NAME[g], n: list.reduce((a, p) => a + p.games[i].n, 0), who: list.filter(p => p.games[i].n).length })).sort((a, b) => b.n - a.n), top = games[0].n;
+    const days = Array.from({ length: 14 }, (_, i) => { const from = start - (13 - i) * DAY, d = new Date(from); return { d: d.getDate(), full: `${d.getMonth() + 1}月${d.getDate()}日`, v: list.filter(p => p.at >= from && p.at < from + DAY).length }; }), high = Math.max(1, ...days.map(x => x.v)), base = list.length;
+    $('#out').innerHTML = `<div class="stats">${[['開いた人', all], ['今日開いた人', since(0)], ['7日以内に開いた人', since(6)], ['レートモードの対戦', battles]].map(([k, v]) => `<p><span>${k}</span><b>${n(v)}</b></p>`).join('')}</div>
+      <div class="two" style="margin-top:28px"><section><h2>どこまで進んだか</h2><ol class="rows">${row('開いた', base, base, '100%')}${row('ニックネームを決めた', named, base, pct(named, base))}${row('レートモードで1回以上遊んだ', played.length, base, pct(played.length, base))}${row('10回以上遊んだ', deep, base, pct(deep, base))}</ol></section>
+      <section><h2>ゲームごとの対戦数</h2><ol class="rows">${games.map(g => row(g.name, g.n, top, `回・${g.who}人`)).join('')}</ol></section></div>
+      <section style="margin-top:28px"><h2>最後に開いた日（14日間）</h2><ol class="days">${days.map(x => `<li title="${x.full}：${x.v}人" aria-label="${x.full} ${x.v}人"><b class="num">${x.v || ''}</b><div><i style="height:${x.v / high * 100}%"></i></div><span>${x.d}</span></li>`).join('')}</ol></section>
+      <p class="sub" style="margin-top:20px">スマホやパソコンごとに1人と数えます。遊びモード・友達の部屋・引き分けは対戦数に入りません。${all > base ? `内訳は、最近開いた${n(base)}人分です。` : ''}</p>`;
+  }
+  async function load() { $('#again').disabled = true; try { draw(await RateNet.everyone()); } catch { $('#out').innerHTML = '<p class="sub" role="status">読み込めませんでした。少し待って「更新」を押してください</p>'; } $('#again').disabled = false; }
+  $('#again').onclick = load; load();
 </script>
 </body>
 </html>
