@@ -34,12 +34,14 @@
   }
   function flash(color) { const e = document.createElement('div'); e.className = 'flash'; e.style.background = color; document.body.append(e); anim(e, [{ opacity: .45 }, { opacity: 0 }], { duration: 320, fill: 'forwards' }); setTimeout(() => e.remove(), calm ? 60 : 320); }
   const bomb = '<svg viewBox="0 0 100 110" aria-hidden="true"><path d="M58 28q4-20 22-16" fill="none" stroke="#f2f2f2" stroke-width="5" stroke-linecap="round"/><circle cx="82" cy="12" r="8" fill="#ff8a7a" class="spark"/><rect x="42" y="22" width="24" height="14" rx="3" fill="#f2f2f2"/><circle cx="50" cy="68" r="38" fill="#28282e" stroke="#f2f2f2" stroke-width="5"/><path d="M28 60q4-14 17-18" fill="none" stroke="#a8a8b0" stroke-width="5" stroke-linecap="round"/></svg>';
+  // 音の準備。ブラウザは、画面を一度押すまで音を止めていることが多い
+  function wake() { const A = root.AudioContext || root.webkitAudioContext; if (!ctx && A) ctx = new A(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; }
   // 押した瞬間に必ず反応する
   document.addEventListener('pointerdown', e => {
-    if (!ctx && (root.AudioContext || root.webkitAudioContext)) ctx = new (root.AudioContext || root.webkitAudioContext)(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+    wake();
     const b = e.target.closest && e.target.closest('button'); if (!b) return;
     if (b.disabled || b.getAttribute('aria-disabled') === 'true') { S.off(); shake(b, 4); return; }
     buzz(12); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130);
   }, true);
-  root.FX = { audio: () => ctx, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, bomb, calm, mute: v => { muted = v; } };
+  root.FX = { audio: () => ctx, wake, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, bomb, calm, mute: v => { muted = v; } };
 })(window);

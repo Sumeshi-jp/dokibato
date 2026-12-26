@@ -19,18 +19,18 @@
   // 見張り。流れているはずなのに止まっていたら、鳴らし直す
   setInterval(() => {
     const want = wanted(); if (!ready || !want) { last = -1; still = 0; return; } if (want !== now || got !== want) return sync();
-    still = !el.paused && el.currentTime !== last && gain.context.state === 'running' ? 0 : still + 1; last = el.currentTime; if (!still) return;
+    if (gain.context.state !== 'running') return start(); // まだ許可が出ていない、または電話などで中断された
+    still = !el.paused && el.currentTime !== last ? 0 : still + 1; last = el.currentTime; if (!still) return;
     if (el.error || still > 3) { got = null; still = 0; el.pause(); sync(); } else start();
   }, 1000);
-  // 音は、画面を一度押すまで鳴らせない決まりになっている
-  document.addEventListener('pointerdown', () => {
-    const c = FX.audio(); if (!c) return;
-    if (!ready) { ready = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(c.destination); }
-    if (el.paused || c.state !== 'running') sync();
-  }, true);
+  function open() { // 開いたときに曲を読み込んでおく。すぐ鳴らせるブラウザなら、その場で鳴る
+    const c = FX.wake(); if (!c || ready) return; ready = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(el).connect(gain); gain.connect(c.destination);
+  }
+  // 鳴らしてよくなるのは、画面を一度押してから。スマホは指を離したときに許可が出るので、両方で試す
+  for (const n of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) document.addEventListener(n, () => { open(); if (ready && (el.paused || FX.wake().state !== 'running')) sync(); }, true);
   document.addEventListener('visibilitychange', sync);
   root.BGM = {
-    play(n) { if (n === name) return; name = n; hot = 0; sync(); }, on(v) { on = v; sync(); },
+    play(n) { if (n === name) return; name = n; hot = 0; if (on) open(); sync(); }, on(v) { on = v; if (v && name) open(); sync(); },
     heat(h) { if (h === hot) return; hot = h; if (now === name) el.playbackRate = RATE[h]; },
     state: () => ({ on, name, now, hot, playing: !el.paused, at: el.currentTime, rate: el.playbackRate, vol: gain ? gain.gain.value : 0, err: el.error && el.error.message })
   };
