@@ -1,7 +1,7 @@
 // BGM。曲はすべて自作（tools/music.js で作る）。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
 (function (root) {
   'use strict';
-  const SAME = { blackjack: 'poker', hilo: 'poker' }; // ポーカーと同じ曲を使うゲーム
+  const SAME = { blackjack: 'poker', hilo: 'poker', gomoku: 'poker', gravity: 'daifugo' }; // ほかのゲームと同じ曲を使うゲーム
   const BPM = { home: 78, poker: 104, bomb: 138, market: 116, daifugo: 126 }; // どの曲も4拍×16小節
   const VOL = [.4, .45, .5], HEAD = .5; // ピンチのとき（1・2）は少し大きくする。ファイルの頭0.5秒は、つなぎ目用の余り
   let on = true, name = null, hot = 0, cur = null, ready = false, err = null; const songs = {};

@@ -32,7 +32,7 @@
 <script src="net.js"></script>
 <script src="visit.js"></script>
 <script>
-  const DAY = 864e5, NAME = { poker: 'ポーカー', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場', daifugo: '大富豪' }, G = RateEngine.people.GAMES, $ = s => document.querySelector(s), n = v => v.toLocaleString('ja-JP');
+  const DAY = 864e5, NAME = { poker: 'ポーカー', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場', daifugo: '大富豪', gomoku: '五目ならべ', gravity: 'グラビティ' }, G = RateEngine.people.GAMES, $ = s => document.querySelector(s), n = v => v.toLocaleString('ja-JP');
   const row = (name, v, max, note) => `<li><p><span>${name}</span><span><b class="num">${n(v)}</b> <small>${note}</small></span></p><div class="bg"><i style="width:${max ? v / max * 100 : 0}%"></i></div></li>`, pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '−';
   // 自分の端末と動作テストは数えない。このページを開いた端末は運営のものとみなす。選んだ内容はこのブラウザに残る
   const OWN = 'rate-battle-own', TEST = Date.UTC(2026, 11, 26, 15), total = p => p.games.reduce((a, g) => a + g.n, 0), test = p => p.at < TEST && !p.named && !total(p); let got = null;

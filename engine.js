@@ -1,4 +1,4 @@
-// 3つのゲームのルールとボット。画面には触らない。
+// ゲームのルールとボット。画面には触らない。
 (function (root) {
   'use strict';
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -297,8 +297,103 @@
       return g.field && top < (near <= 3 || hand.length <= 5 ? .02 : .22) ? null : best;
     }
   };
+  // ---- 五目ならべとグラビティ ----
+  // 盤は1列の配列。0＝空き、1と2＝それぞれの石。i に置いた石を含む need 個以上の並びを返す（なければ null）
+  function run(b, W, H, i, need) {
+    const x0 = i % W, y0 = Math.floor(i / W);
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+      const l = [i]; for (const d of [1, -1]) for (let x = x0 + dx * d, y = y0 + dy * d; x >= 0 && x < W && y >= 0 && y < H && b[y * W + x] === b[i]; x += dx * d, y += dy * d) l.push(y * W + x);
+      if (l.length >= need) return l;
+    }
+    return null;
+  }
+  const gomoku = { // 13×13。先に5つ以上並べたら勝ち。禁じ手はなし
+    W: 13, H: 13, NEED: 5, memo: new Int8Array(3 << 18).fill(-1),
+    fresh() { return Array(this.W * this.H).fill(0); },
+    cell(b, i) { return Number.isInteger(i) && i >= 0 && i < b.length && !b[i] ? i : -1; }, // 置けないなら -1
+    won(b, i) { return run(b, this.W, this.H, i, this.NEED); },
+    // 真ん中に置いたあとの、1方向9マスの形。6＝五、5＝次に五にできる場所が2つ、4＝1つ、3＝次に5になれる、2＝次に4になれる、1＝次に3になれる、0＝何もない
+    grade(l, deep = 2) {
+      let key = deep; for (const v of l) key = key * 4 + v; const old = this.memo[key]; if (old >= 0) return old; let n = 1, v = 0; // 同じ形は一度だけ調べる
+      for (const d of [1, -1]) for (let k = 4 + d; l[k] === 1; k += d) n++;
+      if (n >= 5) v = 6;
+      else {
+        const tryAll = f => { for (let k = 0; k < 9; k++) if (l[k] === 0) { l[k] = 1; f(); l[k] = 0; } };
+        let fives = 0; tryAll(() => { let c = 1; for (const d of [1, -1]) for (let k = 4 + d; l[k] === 1; k += d) c++; if (c >= 5) fives++; });
+        if (fives) v = fives > 1 ? 5 : 4; else if (deep) { let top = 0; tryAll(() => { top = Math.max(top, this.grade(l, deep - 1)); }); v = top === 5 ? 3 : top === 4 ? 2 : top === 3 ? 1 : 0; }
+      }
+      return this.memo[key] = v;
+    },
+    shape(b, i, p) { // i に p が置いたときの、4方向の形
+      const W = this.W, x0 = i % W, y0 = Math.floor(i / W), out = [0, 0, 0, 0];
+      for (let d = 0; d < 4; d++) {
+        const dx = d === 1 ? 0 : 1, dy = d === 0 ? 0 : d === 3 ? -1 : 1; let key = 2;
+        for (let k = -4; k <= 4; k++) { const x = x0 + dx * k, y = y0 + dy * k, c = x < 0 || x >= W || y < 0 || y >= this.H ? 9 : b[y * W + x]; key = key * 4 + (!k || c === p ? 1 : c ? 2 : 0); }
+        out[d] = this.memo[key] >= 0 ? this.memo[key] : this.grade(Array.from({ length: 9 }, (_, k) => key >> (8 - k) * 2 & 3));
+      }
+      return out;
+    },
+    worth(g) { // 形の点数。1手で2つの脅しになる形は、四が1つの形より高い
+      const n = k => g.filter(v => v === k).length; if (n(6)) return 1e6; if (n(5) || n(4) > 1) return 1e5; if (n(4) && n(3)) return 5e4; if (n(3) > 1) return 1e4;
+      return g.reduce((a, v) => a + [0, 12, 40, 400, 500][v], 0);
+    },
+    near(b) { // 石から2マス以内の空き
+      const W = this.W, out = []; for (let i = 0; i < b.length; i++) { if (b[i]) continue; const x = i % W, y = Math.floor(i / W); let hit = false; for (let v = Math.max(0, y - 2); v <= Math.min(this.H - 1, y + 2) && !hit; v++) for (let u = Math.max(0, x - 2); u <= Math.min(W - 1, x + 2); u++) if (b[v * W + u]) { hit = true; break; } if (hit) out.push(i); }
+      return out;
+    },
+    // 四を打ち続けて勝てるか。勝てるなら最初の手、なければ -1
+    chase(b, p, left = { n: 250 }, deep = 6) {
+      const near = this.near(b), l = near.map(i => [i, this.shape(b, i, p)]).filter(([, g]) => Math.max(...g) >= 4); if (!l.length) return -1; const now = l.find(([, g]) => g.includes(6)); if (now) return now[0];
+      if (near.some(i => this.shape(b, i, 3 - p).includes(6))) return -1; // 相手が先に五になる
+      const win = l.find(([, g]) => this.worth(g) >= 1e5); if (win) return win[0]; if (!deep) return -1;
+      for (const [i] of l) {
+        if (--left.n < 0) return -1; b[i] = p; const y0 = Math.floor(i / this.W), x0 = i % this.W, stop = near.find(j => j !== i && Math.abs(j % this.W - x0) < 5 && Math.abs(Math.floor(j / this.W) - y0) < 5 && this.shape(b, j, p).includes(6)); let ok = false;
+        if (stop !== undefined) { b[stop] = 3 - p; ok = this.chase(b, p, left, deep - 1) >= 0; b[stop] = 0; } b[i] = 0; if (ok) return i;
+      }
+      return -1;
+    },
+    act(r, b, p, sk = 1) { // 弱いほど、相手の狙いを見落とし、形の良し悪しもぶれる
+      const all = this.near(b); if (!all.length) return b.findIndex((v, i) => !v && i === (b.length - 1) / 2);
+      const sees = r() < .5 + .5 * sk, blur = .55 * (1 - sk), list = all.map(i => {
+        const me = this.worth(this.shape(b, i, p)), foe = this.worth(this.shape(b, i, 3 - p)); if (me >= 1e6) return [i, 1e9]; if (foe >= 1e6) return [i, r() < .9 + .1 * sk ? 1e8 : 0]; // 五と、五を止める手
+        return [i, (me * 1.15 + (sees ? foe : Math.min(foe, 60))) * (1 - blur * r()) + r()];
+      }).sort((x, y) => y[1] - x[1]);
+      if (list[0][1] >= 1e8 || r() > sk) return list[0][0];
+      const go = this.chase(b, p); if (go >= 0) return go;
+      for (const [i] of list.slice(0, 8)) { b[i] = p; const bad = this.chase(b, 3 - p, { n: 60 }, 4) >= 0; b[i] = 0; if (!bad) return i; } // 打ったあとに、四の連続で負けない手を選ぶ
+      return list[0][0];
+    }
+  };
+  const gravity = { // 横7×縦6。列を選ぶと一番下まで落ちる。先に4つ並べたら勝ち。0〜6が一番上の段
+    W: 7, H: 6, NEED: 4, ORDER: [3, 2, 4, 1, 5, 0, 6],
+    fresh() { return Array(this.W * this.H).fill(0); },
+    cell(b, x) { if (!Number.isInteger(x) || x < 0 || x >= this.W) return -1; for (let y = this.H - 1; y >= 0; y--) if (!b[y * this.W + x]) return y * this.W + x; return -1; }, // 落ちる場所。いっぱいなら -1
+    won(b, i) { return run(b, this.W, this.H, i, this.NEED); },
+    lines() { // 4つ並びの場所69通り
+      if (this.all) return this.all; const out = []; for (let y = 0; y < this.H; y++) for (let x = 0; x < this.W; x++) for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) { const u = x + dx * 3, v = y + dy * 3; if (u < this.W && v >= 0 && v < this.H) out.push([0, 1, 2, 3].map(k => (y + dy * k) * this.W + x + dx * k)); } return this.all = out;
+    },
+    through(i) { this.by = this.by || Array.from({ length: 42 }, (_, k) => this.lines().filter(l => l.includes(k))); return this.by[i]; }, // i を通る4つ並び
+    four(b, i) { const p = b[i]; for (const l of this.through(i)) if (b[l[0]] === p && b[l[1]] === p && b[l[2]] === p && b[l[3]] === p) return true; return false; },
+    PT: [0, 1, 6, 30, 0], value(b, p) { let s = 0; for (const l of this.lines()) { let me = 0, foe = 0; for (const i of l) if (b[i] === p) me++; else if (b[i]) foe++; if (!foe) s += this.PT[me]; else if (!me) s -= this.PT[foe]; } return s; },
+    // i に p が置くと、盤の点数（p から見た）がどれだけ増えるか。先読みでは、全部を数え直さずこの差だけを足す
+    gain(b, i, p) { let s = 0; const T = this.PT; for (const l of this.through(i)) { let me = 0, foe = 0; for (let k = 0; k < 4; k++) { const v = b[l[k]]; if (v === p) me++; else if (v) foe++; } if (!foe) s += T[me + 1] - T[me]; else if (!me) s += T[foe]; } return s; },
+    search(b, p, deep, lo, hi, now = 0) { // 先読み。now は p から見た今の盤の点数。勝ちは早いほど高い点
+      let any = false; for (const x of this.ORDER) { const i = this.cell(b, x); if (i < 0) continue; any = true; const next = now + this.gain(b, i, p); b[i] = p; const v = this.four(b, i) ? 1e4 + deep : deep ? -this.search(b, 3 - p, deep - 1, -hi, -lo, -next) : next; b[i] = 0; if (v > lo) lo = v; if (lo >= hi) return lo; }
+      return any ? lo : 0;
+    },
+    act(r, b, p, sk = 1) { // 強いほど先まで読む。弱いと、ときどき読まずに落とす
+      const open = this.ORDER.filter(x => this.cell(b, x) >= 0), wins = q => open.find(x => { const i = this.cell(b, x); b[i] = q; const w = this.won(b, i); b[i] = 0; return w; });
+      const me = wins(p), foe = wins(3 - p); if (me !== undefined) return me; if (foe !== undefined && r() < .85 + .15 * sk) return foe;
+      if (r() < .3 * (1 - sk)) return open[Math.floor(r() * open.length)];
+      const deep = Math.round(sk * 6), noise = 14 * (1 - sk); let best = open[0], top = -1e9;
+      const now = this.value(b, p); for (const x of open) { const i = this.cell(b, x), next = now + this.gain(b, i, p); b[i] = p; const v = -this.search(b, 3 - p, deep, -1e9, noise + 1 - top, -next) + r() * (noise + .5); b[i] = 0; if (v > top) { top = v; best = x; } }
+      return best;
+    }
+  };
+  for (const g of [gomoku, gravity]) g.ready = function (b, p) { for (let k = 0; k < (this === gravity ? this.W : b.length); k++) { const i = this.cell(b, k); if (i < 0) continue; b[i] = p; const w = this.won(b, i); b[i] = 0; if (w) return true; } return false; }; // 次の1手で勝てるか
+
   const people = {
-    N: 50000, GAMES: ['poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo'], cache: {},
+    N: 50000, GAMES: ['poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo', 'gomoku', 'gravity'], cache: {},
     day: () => Math.floor(Date.now() / 864e5),
     names() {
       if (this.list) return this.list; const r = rng(20261226), pick = a => a[Math.floor(r() * a.length)], seen = new Set(), out = [];
@@ -330,6 +425,6 @@
     }
   };
 
-  root.RateEngine = { skill, rng, clamp, poker, bomb, market, blackjack, hilo, daifugo, people };
+  root.RateEngine = { skill, rng, clamp, poker, bomb, market, blackjack, hilo, daifugo, gomoku, gravity, people };
   if (typeof module !== 'undefined') module.exports = root.RateEngine;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

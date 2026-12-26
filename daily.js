@@ -1,12 +1,12 @@
 // 今日のお題と連勝。レートは増えない（遊んだ時間だけで強くならないように）。お題は日付から決まり、全員同じ
 const Daily = (function () {
   'use strict';
-  const NAMES = { poker: 'ポーカー', daifugo: '大富豪', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場' }, KEYS = Object.keys(NAMES);
+  const NAMES = { poker: 'ポーカー', daifugo: '大富豪', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場', gomoku: '五目ならべ', gravity: 'グラビティ' }, KEYS = Object.keys(NAMES), K = KEYS.length;
   const day = (t = new Date()) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   const before = d => { const [y, m, n] = d.split('-').map(Number); return day(new Date(y, m - 1, n - 1)); };
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
   function tasks(d) {
-    const [y, mo, da] = d.split('-').map(Number), n = Math.round(Date.UTC(y, mo - 1, da) / 864e5), a = KEYS[n % 6], b = KEYS[(n + 1 + Math.floor(n / 6) % 5) % 6];
+    const [y, mo, da] = d.split('-').map(Number), n = Math.round(Date.UTC(y, mo - 1, da) / 864e5), a = KEYS[n % K], b = KEYS[(n + 1 + Math.floor(n / K) % (K - 1)) % K];
     const last = [['3種類のゲームで遊ぶ', 3, s => Object.keys(s.play).length], ['合わせて3回勝つ', 3, s => sum(s.win)], ['2連勝する', 2, s => s.best]][n % 3];
     return [[`${NAMES[a]}で1回勝つ`, 1, s => s.win[a] || 0], [`${NAMES[b]}で2回遊ぶ`, 2, s => s.play[b] || 0], last].map(([text, need, f]) => ({ text, need, now: s => Math.min(need, f(s)) }));
   }

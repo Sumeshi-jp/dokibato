@@ -165,7 +165,7 @@ console.table(out);
 
 // 今日のお題（daily.js）
 {
-  const A = require('assert'), Y = require('../daily.js'), D0 = '2026-12-31', D1 = '2027-01-01', mk = () => Object.fromEntries(['poker', 'daifugo', 'blackjack', 'hilo', 'bomb', 'market'].map(k => [k, {}]));
+  const A = require('assert'), Y = require('../daily.js'), D0 = '2026-12-31', D1 = '2027-01-01', mk = () => Object.fromEntries(['poker', 'daifugo', 'blackjack', 'hilo', 'bomb', 'market', 'gomoku', 'gravity'].map(k => [k, {}]));
   for (let i = 0; i < 400; i++) { const d = Y.day(new Date(2026, 0, 1 + i)), t = Y.tasks(d); A.equal(new Set(t.map(x => x.text)).size, 3); A.notEqual(t[0].text.split('で')[0], t[1].text.split('で')[0]); }
   const x = mk(), all = d => { for (let n = 0; n < 2; n++) for (const k in mk()) Y.record(x, k, 1, d); }; all(D0); A.ok(Y.list(x, D0).every(t => t.now === t.need)); A.equal(Y.days(x, D0), 1); all(D1); A.equal(Y.days(x, D1), 2); A.equal(Y.days(x, '2027-01-03'), 0);
   A.equal(x.poker.run, 4); Y.record(x, 'poker', 0, D1); A.equal(x.poker.run, 4); Y.record(x, 'poker', -1, D1); A.equal(x.poker.run, 0); A.equal(x.poker.best, 4); console.log('今日のお題：OK');

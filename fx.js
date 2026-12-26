@@ -16,7 +16,7 @@
     g.gain.value = .59; c.connect(g); g.connect(ctx.destination); return master = c; // 抑える部品が自動で上げる音量を、元に戻す
   }
   // ゲームごとの効果音。［音色, 押した音の高さ, 勝ったときの音階］
-  const KIT = { home: ['triangle', 520, [523, 659, 784, 1047]], poker: ['sine', 390, [392, 494, 587, 740]], blackjack: ['sawtooth', 330, [330, 392, 494, 659]], hilo: ['square', 660, [523, 659, 784, 1047, 1319, 1568]], daifugo: ['triangle', 440, [440, 554, 659, 880]], bomb: ['square', 220, [196, 294, 392, 587]], market: ['sawtooth', 880, [440, 880, 1320]] };
+  const KIT = { home: ['triangle', 520, [523, 659, 784, 1047]], poker: ['sine', 390, [392, 494, 587, 740]], blackjack: ['sawtooth', 330, [330, 392, 494, 659]], hilo: ['square', 660, [523, 659, 784, 1047, 1319, 1568]], daifugo: ['triangle', 440, [440, 554, 659, 880]], bomb: ['square', 220, [196, 294, 392, 587]], market: ['sawtooth', 880, [440, 880, 1320]], gomoku: ['sine', 330, [330, 440, 554, 659]], gravity: ['triangle', 294, [294, 370, 440, 587]] };
   let kit = KIT.home; const loud = { sine: .16, triangle: .12, square: .05, sawtooth: .06 };
   const S = {
     tap: () => tone(kit[1], .07, { to: kit[1] * 1.46, type: kit[0], vol: loud[kit[0]] }), off: () => tone(170, .09, { type: 'square', vol: .05 }),
@@ -24,6 +24,7 @@
     raise: () => kit[2].slice(0, 3).forEach((f, i) => tone(f, .16, { at: i * .07, type: kit[0], vol: loud[kit[0]] * 1.1 })),
     roll: () => { for (let i = 0; i < 12; i++) tone(150, .05, { at: i * .07, noise: 1, vol: .1 + i * .012 }); },
     whoosh: () => tone(500, .18, { noise: 1, to: 2600, vol: .16 }), tick: hot => tone(hot ? 1250 : 850, .035, { type: 'square', vol: .05 }),
+    stone: () => { tone(1500, .05, { noise: 1, to: 500, vol: .3 }); tone(310, .08, { to: 190, type: 'sine', vol: .2 }); }, thud: () => { tone(420, .1, { noise: 1, to: 120, vol: .28 }); tone(170, .13, { to: 90, type: 'sine', vol: .28 }); },
     cut: () => tone(5200, .2, { noise: 1, to: 300, vol: .3 }), blast: () => { tone(700, .45, { noise: 1, to: 60, vol: .3 }); tone(120, .4, { to: 40, type: 'sine', vol: .25 }); },
     turn: () => { tone(110, .7, { to: 440, type: 'sine', vol: .2 }); tone(300, .6, { noise: 1, to: 3200, vol: .14 }); },
     fall: () => [392, 330, 262].forEach((f, i) => tone(f, .28, { at: i * .16, vol: .11 })),

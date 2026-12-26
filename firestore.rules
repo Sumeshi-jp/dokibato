@@ -7,10 +7,12 @@ service cloud.firestore {
       function rate(v) { return v is int && v >= -1000000 && v <= 1000000; }
       function valid() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['name', 'poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo', 'rec', 'at'])
+        return d.keys().hasOnly(['name', 'poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo', 'gomoku', 'gravity', 'rec', 'at'])
           && d.name is string && d.name.size() <= 8
           && rate(d.poker) && rate(d.blackjack) && rate(d.hilo) && rate(d.bomb) && rate(d.market)
-          && (('daifugo' in d && rate(d.daifugo) && d.rec.size() == 12) || (!('daifugo' in d) && d.rec.size() == 10)) // 大富豪が増える前の版からも保存できる
+          && (('gomoku' in d && 'gravity' in d && 'daifugo' in d && rate(d.gomoku) && rate(d.gravity) && rate(d.daifugo) && d.rec.size() == 16)
+            || (!('gomoku' in d) && !('gravity' in d) && 'daifugo' in d && rate(d.daifugo) && d.rec.size() == 12)
+            || (!('gomoku' in d) && !('gravity' in d) && !('daifugo' in d) && d.rec.size() == 10)) // ゲームが増える前の版からも保存できる
           && d.rec is list
           && d.at == request.time;
       }
