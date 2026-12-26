@@ -4,7 +4,7 @@
   const E = RateEngine, { S } = FX, app = document.getElementById('app'), live = document.getElementById('live');
   const $ = s => app.querySelector(s), KEY = 'rate-battle-v1', clamp = E.clamp;
   const GAMES = { poker: ['ポーカー'], blackjack: ['ブラックジャック'], hilo: ['ハイ＆ロー'], bomb: ['爆弾チキン'], market: ['ひとり相場'] };
-  const P = E.people, TOP = 10000; // 順位が出るのは1万位以内
+  const P = E.people, N = RateNet, TOP = 10000; // 順位が出るのは1万位以内
   let data = load(), m = null, r = null, clock = null; FX.mute(data.muted);
 
   function load() {
@@ -39,33 +39,45 @@
     const g = data[k], b = picks(k); g.bet = Math.min(g.bet, b.length - 1);
     return `<div class="bets row" role="group" aria-label="${k === 'market' ? '倍率' : '賭けるレート'}">${b.map((v, i) => `<button data-a="bet" data-g="${k}" data-i="${i}" class="num ${i === g.bet ? 'on' : ''}" aria-pressed="${i === g.bet}">${v}${k === 'market' ? '<small>倍</small>' : ''}</button>`).join('')}</div>`;
   }
-  function ranking(k) { // 上位30人と、1万位以内なら自分の前後
-    const { order } = P.table(k), me = P.rank(k, data[k].rate), at = n => n === me ? { name: myName(), me: 1, rate: data[k].rate, win: data[k].win, lose: data[k].lose } : P.get(k, order[n < me ? n - 1 : n - 2]);
-    const row = n => { const p = at(n); return `<li class="${p.me ? 'here' : ''}"><b class="num">${num(n)}</b><span>${p.name}${p.me ? '' : ' <small>BOT</small>'}<small>${p.win}勝 ${p.lose}敗</small></span><b class="num">${num(p.rate)}</b></li>`; }, span = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => row(a + i)).join('');
-    const near = me <= TOP && me > 30 ? `<li class="gap">…</li>${span(Math.max(31, me - 3), me + 3)}` : me > TOP ? `<li class="gap">…</li><li class="here"><b class="num">圏外</b><span>${myName()}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><b class="num">${num(data[k].rate)}</b></li>` : '';
-    const d = document.createElement('dialog'); d.className = 'help ranks'; d.innerHTML = `<h2>${GAMES[k][0]}</h2><ol>${span(1, 30)}${near}</ol><button>閉じる</button>`; document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
+  function ranking(k) { // 上位30人と、1万位以内なら自分の前後。ボットと本物の人を合わせて並べる
+    const g = data[k], { order } = P.table(k), a = P.above(k, g.rate), bots = (i, j) => [...order.slice(Math.max(0, i), j)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose };
+    const sort = l => l.sort((x, y) => y.rate - x.rate || !!y.me - !!x.me), row = (p, n) => `<li class="${p.me ? 'here' : ''}"><b class="num">${n}</b><span>${esc(p.name) || '名無し'}${p.me || p.real ? '' : ' <small>BOT</small>'}<small>${p.win}勝 ${p.lose}敗</small></span><b class="num">${num(p.rate)}</b></li>`;
+    const list = net => {
+      const me = a + N.above(k) + 1, top = sort([...bots(0, 30), ...net.top, ...(me <= 30 ? [self] : [])]).slice(0, 30).map((p, i) => row(p, i + 1)).join('');
+      if (me <= 30) return top; if (me > TOP) return `${top}<li class="gap">…</li>${row(self, '圏外')}`;
+      const up = sort([...bots(a - 3, a), ...net.up]).slice(-3), down = sort([...bots(a, a + 3), ...net.down]).slice(0, 3);
+      return `${top}<li class="gap">…</li>${[...up, self, ...down].map((p, i) => [p, me - up.length + i]).filter(([, n]) => n > 30).map(([p, n]) => row(p, n)).join('')}`;
+    };
+    const d = document.createElement('dialog'); d.className = 'help ranks'; d.innerHTML = `<h2>${GAMES[k][0]}</h2><ol>${list({ top: [], up: [], down: [] })}</ol><button>閉じる</button>`; document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
+    N.around(k, g.rate).then(net => { if (d.open) d.querySelector('ol').innerHTML = list(net); }).catch(() => {});
   }
   function choose(k) { // タイルを押すと、下から賭ける数（倍率）と「勝負」が出る
     const d = document.createElement('dialog'); d.className = `choose ${k}`; d.setAttribute('aria-label', GAMES[k][0]);
     d.innerHTML = `<div class="who"><h2>${GAMES[k][0]}</h2><b class="num">${num(data[k].rate)}</b></div><button class="rank" data-a="rank" data-g="${k}"><span>順位</span><b class="num">${place(k)}</b></button>${picker(k)}<button class="lime go" data-a="start" data-g="${k}">勝負</button>`;
-    app.append(d); d.addEventListener('click', e => { if (e.target !== d) return; const q = d.getBoundingClientRect(); if (e.clientY < q.top || e.clientX < q.left || e.clientX > q.right) { e.stopPropagation(); d.close(); d.remove(); } }); d.onclose = () => d.remove(); d.showModal(); d.querySelector('.go').focus();
+    app.append(d); d.addEventListener('click', e => { if (e.target !== d) return; const q = d.getBoundingClientRect(); if (e.clientY < q.top || e.clientX < q.left || e.clientX > q.right) { e.stopPropagation(); d.close(); d.remove(); } }); d.onclose = () => d.remove(); d.showModal(); d.querySelector('.go').focus(); N.count(k, data[k].rate).then(() => { if (d.open) d.querySelector('.rank .num').textContent = place(k); }).catch(() => {});
   }
   function home() {
     stop(); m = null; app.className = 'home';
-    app.innerHTML = `<div class="top"><h1>レート戦</h1><button class="text" data-a="settings">設定</button></div>${data.notice ? `<p class="down">${data.notice}</p>` : ''}
+    app.innerHTML = `<div class="top"><h1>レート戦</h1><button class="burger" data-a="menu" aria-label="メニュー" aria-haspopup="dialog"><i></i><i></i><i></i></button></div>${data.notice ? `<p class="down">${data.notice}</p>` : ''}
       <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num">${num(data[k].rate)}</span></button>`).join('')}</div>`;
-    data.notice = null; save();
+    data.notice = null; save(); N.push(data);
   }
-  function settings() { // 名前・音・成績。閉じるときに保存する
-    const d = document.createElement('dialog'), row = (a, b) => `<li><b>${a}</b>${b}</li>`; d.className = 'help set';
-    d.innerHTML = `<form method="dialog"><ol><li><label for="name">名前</label><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></li>${row('音', `<button type="button" id="snd" aria-pressed="${!data.muted}">${data.muted ? 'オフ' : 'オン'}</button>`)}${Object.keys(GAMES).map(k => row(GAMES[k][0], `<span class="num">${data[k].win}勝 ${data[k].lose}敗</span>`)).join('')}</ol><button type="button" id="wipe" class="text">レートを全部1000に戻す</button><button class="ok">決定</button></form>`;
+  function menu() { // 右から出るメニュー。名前・音・ゲームごとの成績（押すと順位）・リセット。閉じるときに保存する
+    const d = document.createElement('dialog'); d.className = 'menu'; d.setAttribute('aria-label', 'メニュー');
+    const recs = () => Object.keys(GAMES).map(k => `<button class="line" data-k="${k}"><span>${GAMES[k][0]}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><b class="num">${place(k)}</b></button>`).join('');
+    d.innerHTML = `<div class="top"><h2>メニュー</h2><button class="burger x" aria-label="閉じる"><i></i><i></i></button></div><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>音</span><i class="sw"></i></button><h3>順位</h3><div class="recs">${recs()}</div><button id="wipe" class="line">レートを全部1000に戻す</button>`;
     document.body.append(d); const el = s => d.querySelector(s); let sure = false;
-    el('#snd').onclick = e => { data.muted = !data.muted; FX.mute(data.muted); save(); S.tap(); e.target.textContent = data.muted ? 'オフ' : 'オン'; e.target.setAttribute('aria-pressed', !data.muted); };
-    el('#wipe').onclick = e => { if (!sure) { sure = true; e.target.textContent = 'もう一度押すと、レートと成績が消えます'; e.target.classList.add('down'); return; } for (const k in GAMES) Object.assign(data[k], { rate: 1000, win: 0, lose: 0 }); save(); d.close(); };
-    d.onclose = () => { data.name = el('#name').value.trim().slice(0, 8); save(); d.remove(); home(); }; d.showModal(); el('.ok').focus();
+    d.onclick = e => {
+      if (e.target === d || e.target.closest('.x')) return d.close(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) { S.tap(); return ranking(b.dataset.k); }
+      if (b.id === 'snd') { data.muted = !data.muted; FX.mute(data.muted); save(); S.tap(); b.setAttribute('aria-checked', !data.muted); }
+      if (b.id === 'wipe') { if (!sure) { sure = true; b.textContent = 'もう一度押すと、レートと成績が消えます'; return; } for (const k in GAMES) Object.assign(data[k], { rate: 1000, win: 0, lose: 0 }); save(); d.close(); }
+    };
+    el('#name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); };
+    d.onclose = () => { data.name = el('#name').value.trim().slice(0, 8); save(); d.remove(); home(); }; d.showModal(); el('.x').focus({ focusVisible: false });
+    Promise.all(Object.keys(GAMES).map(k => N.count(k, data[k].rate))).then(() => { if (d.open) el('.recs').innerHTML = recs(); }).catch(() => {});
   }
   let lastFoe = -1;
-  const place = k => { const n = P.rank(k, data[k].rate); return n <= TOP ? `${num(n)}位` : '圏外'; };
+  const place = k => { const n = P.rank(k, data[k].rate) + N.above(k); return n <= TOP ? `${num(n)}位` : '圏外'; };
   function start(game) {
     scrollTo(0, 0);
     stop(); r = E.rng((Date.now() ^ Math.random() * 1e9) >>> 0);
@@ -76,7 +88,7 @@
   function risk(mult = m.mult) { data.pending = { game: m.game, loss: m.stake * mult }; save(); }
   // バトルは、自分の賭けを先に出し、勝つと相手の賭けと合わせて受け取る。相場は倍率だけを見せる
   const battle = () => !['market', 'hilo'].includes(m.game), paid = () => battle() ? m.stake * m.mult : 0;
-  const pot = () => m.game === 'hilo' ? m.stake : !battle() ? m.mult + '倍' : m.stake * (m.game === 'poker' ? m.put.me + m.put.bot : 2 * m.mult);
+  const pot = () => m.game === 'hilo' ? m.stake : !battle() ? m.mult + '倍' : m.stake * (m.game === 'poker' ? m.put.me + m.put.bot : m.game === 'blackjack' ? 3 : 2 * m.mult);
   const bar = link => `<div class="bar"><span class="sub">レート <b id="now" class="num">${num(data[m.game].rate - paid())}</b></span>${link ? `<button class="text" data-a="help">${link}</button>` : ''}<span class="sub">${battle() ? '勝てば ' : m.game === 'hilo' ? '賭け ' : ''}<b id="pot" class="num">${pot()}</b></span></div>`;
   function bumpPot() { $('#now').textContent = num(data[m.game].rate - paid()); if ($('#pot').textContent === String(pot())) return; $('#pot').textContent = pot(); FX.pop($('#pot'), 1.6); }
   // units：賭けの何倍の増減か
@@ -84,7 +96,7 @@
     stop(); const g = data[m.game], before = g.rate, game = m.game, own = paid();
     g.rate += Math.round(units * m.stake);
     if (units > 0) g.win++; if (units < 0) g.lose++;
-    const d = g.rate - before; data.pending = null; save(); m = null;
+    const d = g.rate - before; data.pending = null; save(); N.push(data); m = null;
     const won = own && d > 0, shown = won ? own + d : d; // 勝ち：自分の賭け＋相手の賭け
     const e = document.createElement('section'); e.className = 'sheet ' + (d > 0 ? 'won' : d < 0 ? 'lost' : 'even');
     e.innerHTML = `<h1>${title}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : ''}<div class="note2">${note}</div><p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${picker(game)}<div class="row"><button data-a="home">戻る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
@@ -96,7 +108,7 @@
   // ---- 1. ポーカー ----
   const O = E.poker;
   const cardHtml = key => `<div class="flip" data-c="${key}"><div><span class="bk"></span><span class="fr"></span></div></div>`;
-  const cardOf = key => m[{ b: 'board', m: 'meC', f: 'botC', d: 'foeC', p: 'mine', c: 'field', h: 'deck' }[key[0]]][+key.slice(1)];
+  const cardOf = key => m[{ b: 'board', m: 'meC', f: 'botC', d: 'foeC', e: 'foeD', p: 'mine', c: 'field', h: 'deck' }[key[0]]][+key.slice(1)];
   function openCard(key) { const e = $(`[data-c="${key}"]`); if (e.classList.contains('open')) return; const c = cardOf(key), f = e.querySelector('.fr'); f.innerHTML = `<b>${O.RANK[O.rank(c)]}</b><em>${O.SUIT[O.suit(c)]}</em>`; if ([1, 2].includes(O.suit(c))) f.classList.add('red'); e.classList.add('open'); S.flip(); }
   const seat = (me, name, note, cards) => `<div class="seat ${me ? 'me' : 'foe'}"><div><p class="nm">${name}${me ? '' : ` <small>BOT</small> <b class="num fr8">${num(m.foe.rate)}</b>`}</p><p class="note">${note}</p><p class="did"></p></div><div class="hand">${cards}</div></div>`;
   function pokerStart() {
@@ -171,56 +183,55 @@
   function help() {
     const ex = ['As Jh 8d 6c 3s', 'Ks Kh Ad 9c 4s', 'Ks Kd 9h 9c As', 'Qs Qh Qd Ac 8s', '6s 7h 8d 9c 10s', 'Kh Jh 9h 6h 2h', 'Js Jh Jd 8c 8s', '9s 9h 9d 9c Ks', '5h 6h 7h 8h 9h'], now = m.now ?? -1;
     const card = s => O.RANK.indexOf(s.slice(0, -1)) * 4 + 'shdc'.indexOf(s.slice(-1)), d = document.createElement('dialog');
-    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', '賭けを失う'], ['使った札', 'もう出ない'], ['10倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '2人とも使う'], ['21に近い方', '勝ち'], ['21を超える', 'バースト'], ['2人ともバースト', '引き分け'], ['2枚で21', '3枚以上の21に勝つ']] };
+    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い1人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '引き分け'], ['2枚で21', '3枚以上の21に勝つ']] };
     const rows = RULE[m.game] ? RULE[m.game].map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`)
       : O.HAND.map((h, i) => `<li class="${i === now ? 'here' : ''}"><b>${i ? h : '役なし'}</b>${minis(O.explain(ex[i].split(' ').map(card)))}</li>`).reverse();
     d.className = 'help'; d.innerHTML = `<ol>${rows.join('')}</ol><button>閉じる</button>`;
     document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
   }
 
-  // ---- 4. ブラックジャック（場の1枚は2人とも使う。親は配るだけ。相手の手札は最後まで伏せる） ----
+  // ---- 4. ブラックジャック（3人で、21に一番近い1人が総取り。場の1枚は全員が使う。相手の手札は最後まで伏せる） ----
   const J = E.blackjack, NAT = 'ブラックジャック', full = list => m.field.concat(list);
   function bjStart() {
-    Object.assign(m, { deck: J.deck(r), field: [], mine: [], foeC: [], turn: false, done: false, foeDone: false });
-    app.innerHTML = `${bar('ルール')}<div class="table bj">${seat(0, m.foe.name, '', '')}<div class="felt"><div class="board field"></div></div>${seat(1, myName(), '', '')}</div><div class="row bottom" id="acts"></div>`;
-    for (const e of app.querySelectorAll('.note')) e.className = 'tot num';
-    ['c', 'd', 'p'].forEach((w, i) => later(150 + i * 300, () => bjDraw(w)));
-    later(1500, () => { if (J.natural(full(m.mine))) { m.done = true; FX.burst(NAT, 'up'); return later(900, bjFoe); } bjTurn(); });
+    const second = P.find(r, 'blackjack', data.blackjack.rate, m.foe.id), foes = [m.foe, second].map((p, i) => ({ ...p, key: 'de'[i], at: 'f' + i, cards: [], done: false, sk: E.skill(p.rate) }));
+    Object.assign(m, { deck: J.deck(r), field: [], mine: [], foes, foeC: foes[0].cards, foeD: foes[1].cards, turn: false, done: false });
+    app.innerHTML = `${bar('ルール')}<div class="table bj"><div class="foes">${foes.map(p => `<div class="seat foe ${p.at}"><p class="nm">${p.name}</p><p class="sub">BOT <b class="num">${num(p.rate)}</b></p><div class="hand"></div><p class="tot num"></p><p class="did"></p></div>`).join('')}</div><div class="felt"><div class="board field"></div></div>${seat(1, myName(), '', '')}</div><div class="row bottom" id="acts"></div>`;
+    $('.me .note').className = 'tot num';
+    ['c', 'd', 'e', 'p'].forEach((w, i) => later(150 + i * 250, () => bjDraw(w)));
+    later(1600, () => { if (J.natural(full(m.mine))) { m.done = true; FX.burst(NAT, 'up'); return later(900, () => bjFoe(0)); } bjTurn(); });
   }
-  function bjDraw(w) { // 親が札を1枚配る。c：場、p：自分、d：相手（伏せたまま）
-    const list = m[{ c: 'field', p: 'mine', d: 'foeC' }[w]], hand = $({ c: '.field', p: '.me .hand', d: '.foe .hand' }[w]), key = w + list.length; list.push(m.deck.pop());
+  function bjDraw(w) { // 親が札を1枚配る。c：場、p：自分、d・e：相手（伏せたまま）
+    const list = m[{ c: 'field', p: 'mine', d: 'foeC', e: 'foeD' }[w]], hand = $({ c: '.field', p: '.me .hand', d: '.f0 .hand', e: '.f1 .hand' }[w]), key = w + list.length; list.push(m.deck.pop());
     hand.insertAdjacentHTML('beforeend', cardHtml(key)); hand.classList.toggle('many', list.length > 3); S.flip();
-    FX.anim(hand.lastElementChild, [{ transform: 'translate(120px,-160px) rotate(25deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'ease-out' });
-    if (w !== 'd') later(180, () => { openCard(key); if (w === 'p') bjTotal('me', m.mine); });
+    FX.anim(hand.lastElementChild, [{ transform: 'translate(60px,-120px) rotate(25deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    if (w === 'c' || w === 'p') later(180, () => { openCard(key); if (w === 'p') bjTotal('me', m.mine); });
   }
   function bjTotal(who, list) { // 場の札を足した合計
-    const t = J.total(full(list)), e = $(`.${who} .tot`); e.textContent = t.soft && t.n < 21 ? `${t.n - 10}/${t.n}` : t.n; e.classList.toggle('down', t.n > 21); FX.pop(e, 1.3);
+    const t = J.total(full(list)), e = $(`.${who} .tot`); e.textContent = t.soft && t.n < 21 && who === 'me' && !m.done ? `${t.n - 10}/${t.n}` : t.n; e.classList.toggle('down', t.n > 21); FX.pop(e, 1.3);
   }
-  const bjMark = who => { for (const w of ['me', 'foe']) $(`.seat.${w}`).classList.toggle('act', w === who); };
-  function bjTurn() { if (m.done && m.foeDone) return later(700, bjEnd); if (m.done) return bjFoe(); m.turn = true; bjMark('me'); acts('<button class="lime" data-a="hit">もらう</button><button data-a="stand">止める</button>'); }
+  const bjMark = who => app.querySelectorAll('.seat').forEach(e => e.classList.toggle('act', e.classList.contains(who || '-')));
+  function bjTurn() { if (m.done) return m.foes.every(p => p.done) ? later(500, bjEnd) : bjFoe(0); m.turn = true; bjMark('me'); acts('<button class="lime" data-a="hit">もらう</button><button data-a="stand">止める</button>'); }
   function bjAct(a) {
     if (!m.turn) return; m.turn = false; acts(''); FX.buzz(30);
-    if (a === 'stand') { m.done = true; did('me', '止めた'); S.buy(); return later(500, bjFoe); }
-    bjDraw('p'); later(800, () => { const n = J.total(full(m.mine)).n; if (n >= 21) m.done = true; if (n > 21) { FX.burst('バースト', 'down'); FX.shake(app, 10); } later(n > 21 ? 900 : 0, bjFoe); });
+    if (a === 'stand') { m.done = true; did('me', '止めた'); S.buy(); return later(400, () => bjFoe(0)); }
+    bjDraw('p'); later(800, () => { const n = J.total(full(m.mine)).n; if (n >= 21) m.done = true; if (n > 21) { FX.burst('バースト', 'down'); FX.shake(app, 10); } later(n > 21 ? 900 : 0, () => bjFoe(0)); });
   }
-  function bjFoe() { // 相手の番。もらったか止めたかだけがわかる
-    if (m.foeDone) return bjTurn(); bjMark('foe');
-    later(700 + r() * 700, () => { if (J.wants(r, full(m.foeC), m.sk)) { did('foe', 'もらった'); bjDraw('d'); } else { m.foeDone = true; did('foe', '止めた'); S.say(); } later(600, bjTurn); });
+  function bjFoe(i) { // 相手の番。もらったか止めたかだけがわかる
+    const p = m.foes[i]; if (!p) return bjTurn(); if (p.done) return bjFoe(i + 1); bjMark(p.at);
+    later(500 + r() * 500, () => { if (J.wants(r, full(p.cards), p.sk)) { did(p.at, 'もらった'); bjDraw(p.key); } else { p.done = true; did(p.at, '止めた'); S.say(); } later(400, () => bjFoe(i + 1)); });
   }
-  function bjEnd() {
-    bjMark(''); m.foeC.forEach((_, i) => later(i * 200, () => openCard('d' + i)));
-    later(m.foeC.length * 200 + 300, () => {
-      bjTotal('foe', m.foeC); did('foe', ''); const a = full(m.mine), b = full(m.foeC), u = J.versus(a, b), show = c => J.natural(c) ? NAT : J.total(c).n > 21 ? `${J.total(c).n} バースト` : J.total(c).n;
-      S.say(); later(1300, () => { FX.pop($('.me .tot'), 1.3); S.say(); });
-      later(2500, () => { if (u) { app.querySelectorAll(`${u > 0 ? '.me' : '.foe'} .flip, .field .flip`).forEach(e => e.classList.add('win')); app.querySelectorAll(`${u > 0 ? '.foe' : '.me'} .flip`).forEach(e => e.classList.add('dim')); } });
-      later(3200, () => finish(u, u > 0 ? '勝ち' : u < 0 ? '負け' : '引き分け', `<p>${show(a)} 対 ${show(b)}</p>`));
-    });
+  function bjEnd() { // 相手を1人ずつめくる → 自分の合計 → ひと呼吸 → 結果
+    bjMark(''); const hands = [m.mine, ...m.foes.map(p => p.cards)].map(full), win = J.winner(hands), show = c => { const n = J.total(c).n; return J.natural(c) ? NAT : n > 21 ? `${n} バースト` : n; };
+    let at = 0; m.foes.forEach(p => { p.cards.forEach((_, k) => later(at += 200, () => openCard(p.key + k))); later(at += 350, () => { bjTotal(p.at, p.cards); did(p.at, ''); S.say(); }); at += 800; });
+    later(at += 100, () => { FX.pop($('.me .tot'), 1.3); S.say(); });
+    later(at += 1200, () => { if (win < 0) return FX.burst('引き分け'); const top = ['me', 'f0', 'f1'][win]; app.querySelectorAll('.seat .flip').forEach(e => e.classList.add(e.closest('.' + top) ? 'win' : 'dim')); app.querySelectorAll('.field .flip').forEach(e => e.classList.add('win')); });
+    later(at += win < 0 ? 1300 : 900, () => finish(win < 0 ? 0 : win ? -1 : 2, win < 0 ? '引き分け' : win ? '負け' : '勝ち', [myName(), ...m.foes.map(p => p.name)].map((n, i) => `<div class="cmp trio ${i === win ? 'win' : ''}"><span>${n}</span><b>${show(hands[i])}</b></div>`).join('')));
   }
 
   // ---- 5. ハイ＆ロー ----
   const L = E.hilo;
   function hiloStart() {
-    Object.assign(m, { deck: L.deck(r), at: 0, val: 1, busy: true });
+    Object.assign(m, { deck: L.deck(r), at: 0, val: 1, busy: true }); while (!L.mid(m.deck[m.at])) m.at++; m.deck.splice(0, m.at); m.at = 0; // 最初は必ず真ん中あたりの札
     app.innerHTML = `${bar('ルール')}<div class="live"><b class="num" id="gain">±0</b></div><div class="felt"><div class="board pair">${cardHtml('h0')}${cardHtml('h1')}</div></div><div class="used" aria-label="使った札"></div><div class="row" id="acts"></div><button class="bottom" data-a="bank" id="bank" aria-disabled="true">降りる</button>`;
     later(250, () => { openCard('h0'); m.busy = false; hiloTurn(); });
   }
@@ -239,12 +250,16 @@
       const e = $('#gain'), n = hiloGain(); e.textContent = sign(n); e.className = 'num ' + (n > 0 ? 'up' : n < 0 ? 'down' : ''); $(`[data-c="h${m.at + 1}"]`).classList.add(res < 0 ? 'dim' : 'win');
       if (res < 0) { FX.burst('はずれ', 'down'); FX.shake(app, 10); return later(1000, () => finish(-1, '負け', `<p>${m.hit || 0}回当てた</p>`)); }
       if (res) { m.hit = (m.hit || 0) + 1; S.raise(); FX.pop(e, 1.15); } else { S.say(); FX.burst('同じ数字'); }
-      if (m.val >= L.MAX) { FX.burst('10倍', 'up'); return later(1000, hiloBank); }
+      if (m.val >= L.MAX) { FX.burst(L.MAX + '倍', 'up'); return later(1000, hiloBank); }
       later(res ? 450 : 900, () => { // めくった札を左へずらし、次の札を置く
         m.at++; if (m.at >= 51) return hiloBank(); const p = $('.pair'); p.firstElementChild.remove(); p.firstElementChild.classList.remove('win'); p.insertAdjacentHTML('beforeend', cardHtml('h' + (m.at + 1)));
-        FX.anim(p.firstElementChild, [{ transform: 'translateX(110%)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }); FX.anim(p.lastElementChild, [{ transform: 'translateX(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' }); m.busy = false; hiloTurn();
+        FX.anim(p.firstElementChild, [{ transform: 'translateX(110%)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }); FX.anim(p.lastElementChild, [{ transform: 'translateX(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: 'ease-out' }); hiloNext();
       });
     });
+  }
+  function hiloNext() { // 端の札なら引き直してから、選ぶ番にする
+    if (m.at >= 51) return hiloBank(); if (L.mid(m.deck[m.at])) { m.busy = false; return hiloTurn(); }
+    later(250, () => { FX.burst('引き直し'); S.flip(); $('.pair').firstElementChild.classList.add('dim'); later(550, () => { m.at++; if (m.at >= 51) return hiloBank(); $('.pair').innerHTML = cardHtml('h' + m.at) + cardHtml('h' + (m.at + 1)); later(60, () => openCard('h' + m.at)); later(450, hiloNext); }); });
   }
   function hiloBank() { m.busy = true; S.close(); finish(m.val - 1, m.val > 1 ? '勝ち' : '変わらず', `<p>${m.hit || 0}回当てた</p>`); }
 
@@ -340,7 +355,7 @@
     const b = e.target.closest('button[data-a]') || [...e.target.querySelectorAll('button[data-a]')].find(x => { const q = x.getBoundingClientRect(); return e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom; });
     if (!b || b.getAttribute('aria-disabled') === 'true') return; const a = b.dataset.a;
     if (!['raise', 'pass', 'pos'].includes(a)) S.tap();
-    if (a === 'home') home(); else if (a === 'settings') settings(); else if (a === 'start') start(b.dataset.g);
+    if (a === 'home') home(); else if (a === 'menu') menu(); else if (a === 'start') start(b.dataset.g);
     else if (a === 'pick') choose(b.dataset.g); else if (a === 'rank') ranking(b.dataset.g);
     else if (a === 'bet') { data[b.dataset.g].bet = +b.dataset.i; save(); const c = b.closest('.bets'); c.querySelectorAll('[data-a="bet"]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }
     else if (!m) return; else if (a === 'help') help();

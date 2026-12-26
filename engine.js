@@ -129,21 +129,22 @@
     },
     natural(cards) { return cards.length === 2 && blackjack.total(cards).n === 21; },
     // 相手がもう1枚もらうか。cards は場の札＋手札。弱い相手ほど、やめどきがぶれる
-    BEST: 16,
+    BEST: 18,
     wants(r, cards, sk = 1) { const { n, soft } = blackjack.total(cards); return n < 21 && n < (r() < sk ? blackjack.BEST + (soft ? 2 : 0) : 12 + Math.floor(r() * 8)); },
-    // 2人の比べ合い。1：勝ち、-1：負け、0：引き分け（2人とも21を超えたときも）
-    versus(me, foe) {
-      const x = blackjack.total(me).n, y = blackjack.total(foe).n; if (x > 21 || y > 21) return (y > 21) - (x > 21);
-      return Math.sign(x - y) || blackjack.natural(me) - blackjack.natural(foe);
+    // 21に一番近い1人の番号。同じ21なら2枚の方が強い。先頭が並んだとき、全員バーストのときは -1（引き分け）
+    winner(hands) {
+      const v = hands.map(c => { const n = blackjack.total(c).n; return n > 21 ? 0 : n * 2 + blackjack.natural(c); }), top = Math.max(...v);
+      return top && v.filter(x => x === top).length === 1 ? v.indexOf(top) : -1;
     }
   };
 
   // ---- 5. ハイ＆ロー（相手なし。次の札が上か下かを当て続け、好きなところで降りる） ----
   const hilo = {
-    MAX: 10, // 10倍になったら自動で降りる
+    MAX: 20, // 20倍になったら自動で降りる
+    mid: card => rank(card) >= 3 && rank(card) <= 9, // 5〜J。端の札はほとんど当たって増えないので、引き直す
     deck: r => { const d = Array.from({ length: 52 }, (_, i) => i); for (let i = 51; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; },
-    // 当たったときに何倍になるか。使った札は計算に入れないので、残りの札を数えると得になる。レートが高いほど少し渋い
-    step(card, up, rate = 1000) { const k = rank(card), n = up ? 12 - k : k; return n ? 1 + (12 / n - 1) * (1 - 0.1 * clamp((rate - 1000) / 1800, 0, 1)) : 0; },
+    // 当たったときに何倍になるか。使った札は計算に入れないので、残りの札を数えると得になる。1000付近は多め、1400からは少しずつ渋くなる
+    step(card, up, rate = 1000) { const k = rank(card), n = up ? 12 - k : k; return n ? 1 + (12 / n - 1) * (rate < 1400 ? 1.12 - 0.12 * clamp((rate - 1000) / 400, 0, 1) : 1 - 0.1 * clamp((rate - 1400) / 1400, 0, 1)) : 0; },
     judge(card, next, up) { const d = rank(next) - rank(card); return d ? ((d > 0) === up ? 1 : -1) : 0; } // 1：当たり、-1：はずれ、0：同じ数字
   };
 

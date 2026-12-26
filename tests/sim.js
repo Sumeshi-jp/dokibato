@@ -62,23 +62,23 @@ market('ずっと買い', () => 1); market('でたらめ', (p, i, q, r) => i % 2
 market('少し勝ったらやめる', (p, i, q, r, pl) => pl > 10 ? 'end' : q || (r() < .5 ? 1 : -1));
 for (const x of [1000, 1400, 1800, 2200]) { market('流れに乗る', follow(20, 6), x); market('遅れて乗る', follow(45, 12), x); }
 const T = s => J.total(C(s)); [['As Kh', 21, true], ['As Ah', 12, true], ['As 6h Kd', 17, false], ['As Ah Ad 8c', 21, true], ['Ks Qh 2d', 22, false]].forEach(([s, n, soft]) => assert.deepStrictEqual(T(s), { n, soft }, s));
-[['As Kh', '7d 7c 7s', 1], ['As Kh', 'Ad Qc', 0], ['Ks Qh 2d', 'Kd 6c 9s', 0], ['Ks Qh 2d', '2d 3c', -1], ['Ks Qh', 'Kd 6c 9s', 1], ['Ks 7h', 'Kd 7c', 0], ['Ks 7h', 'Kd 9c', -1]].forEach(([a, b, u]) => assert.strictEqual(J.versus(C(a), C(b)), u, a));
-function blackjack(name, f, sk = 1, N = 200000) { // f(合計, 乱数) がもう1枚もらうか
+[['As Kh', '7d 7c 7s', '2c 3c', 0], ['As Kh', 'Ad Qc', '2c 3c', -1], ['Ks Qh 2d', 'Kd 6c 9s', 'Kc 5c 9d', -1], ['Ks Qh 2d', '2d 3c', 'Kc 5c 9d', 1], ['Ks 7h', 'Kd 9c', 'Kc 9h', -1], ['Ks 7h', 'Kd 6c', 'Kc Qh', 2], ['Ks 9h', 'Kd 6c', 'Kc 6h', 0]].forEach(([a, b, c, u]) => assert.strictEqual(J.winner([C(a), C(b), C(c)]), u, a));
+function blackjack(name, f, sk = 1, N = 200000) { // 3人勝負。f(合計, 乱数) がもう1枚もらうか。勝てば+2、負ければ−1
   const r = rng(5); let sum = 0, win = 0, push = 0;
   for (let k = 0; k < N; k++) {
-    const d = J.deck(r), field = d.pop(), me = [field, d.pop()], foe = [field, d.pop()];
-    let a = true, b = true; while (a || b) { if (a && (a = J.total(me).n < 21 && f(J.total(me), r))) me.push(d.pop()); if (b && (b = J.wants(r, foe, sk))) foe.push(d.pop()); }
-    const u = J.versus(me, foe); sum += u; if (u > 0) win++; if (!u) push++;
+    const d = J.deck(r), field = d.pop(), h = [0, 1, 2].map(() => [field, d.pop()]), on = [true, true, true];
+    while (on.some(x => x)) for (let i = 0; i < 3; i++) if (on[i] && (on[i] = i ? J.wants(r, h[i], sk) : J.total(h[0]).n < 21 && f(J.total(h[0]), r))) h[i].push(d.pop());
+    const u = J.winner(h); sum += u < 0 ? 0 : u ? -1 : 2; if (!u) win++; if (u < 0) push++;
   }
   out.push({ ゲーム: 'ブラックジャック', 作戦: name, 勝率: (win / N * 100).toFixed(1) + '%', 平均増減: (sum / N).toFixed(3), 引き分け: (push / N * 100).toFixed(0) + '%' });
 }
-const upto = k => ({ n, soft }) => n < k + (soft ? 2 : 0); blackjack('でたらめ', (t, r) => r() < .5); for (const k of [13, 14, 15, 16, 17, 18]) blackjack(k + 'まで引く', upto(k));
+const upto = k => ({ n, soft }) => n < k + (soft ? 2 : 0); blackjack('でたらめ', (t, r) => r() < .5); for (const k of [15, 16, 17, 18, 19]) blackjack(k + 'まで引く', upto(k));
 for (const x of [600, 1000, 1600, 2800]) blackjack(`一番得な引き方（相手${x}）`, upto(J.BEST), require('../engine.js').skill(x));
 assert.strictEqual(H.judge(C('Ks')[0], C('Ah')[0], true), 1); assert.strictEqual(H.judge(C('Ks')[0], C('Kh')[0], true), 0); assert.strictEqual(H.judge(C('5s')[0], C('9h')[0], false), -1); assert.strictEqual(H.step(C('As')[0], true), 0); assert.strictEqual(H.step(C('As')[0], false), 1); assert.strictEqual(H.step(C('8s')[0], true), 2);
 function hilo(name, f, rate = 1000, N = 200000) { // f は 1：上、-1：下、0：降りる
   const r = rng(9); let sum = 0, win = 0, len = 0;
   for (let k = 0; k < N; k++) {
-    const d = H.deck(r); let i = 0, v = 1; for (;;) { const up = i === 51 ? 0 : f(d, i, v, r, rate); if (!up) break; const s = H.step(d[i], up > 0, rate), j = s ? H.judge(d[i], d[i + 1], up > 0) : -1; i++; if (j < 0) { v = 0; break; } if (j) v = Math.min(H.MAX, v * s); if (v >= H.MAX) break; }
+    const d = H.deck(r); let i = 0, v = 1; for (;;) { while (i < 51 && !H.mid(d[i])) i++; const up = i >= 51 ? 0 : f(d, i, v, r, rate); if (!up) break; const s = H.step(d[i], up > 0, rate), j = s ? H.judge(d[i], d[i + 1], up > 0) : -1; i++; if (j < 0) { v = 0; break; } if (j) v = Math.min(H.MAX, v * s); if (v >= H.MAX) break; }
     sum += v - 1; len += i; if (v > 1) win++;
   }
   out.push({ ゲーム: 'ハイ＆ロー', 作戦: `${name}（レート${rate}）`, 勝率: (win / N * 100).toFixed(1) + '%', 平均増減: (sum / N).toFixed(3), 枚数: (len / N).toFixed(1) });
