@@ -4,7 +4,7 @@
 
 遊ぶ: https://sumeshi-jp.github.io/rate-battle/
 
-- ポーカー / ブラックジャック / 爆弾チキン: レートの近い相手と対戦（ブラックジャックは3人。今の相手はすべてボットで「BOT」と表示）
+- ポーカー / ブラックジャック / 爆弾チキン: レートの近い相手と対戦（ブラックジャックは4人。今の相手はすべてボット）
 - ハイ＆ロー / ひとり相場: 1人用
 
 HTML・CSS・JavaScript だけで動きます。`index.html` を開くか、`python3 -m http.server` で起動してください。テストは `node tests/sim.js`（数分かかります）。

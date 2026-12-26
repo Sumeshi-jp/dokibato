@@ -62,13 +62,14 @@ market('ずっと買い', () => 1); market('でたらめ', (p, i, q, r) => i % 2
 market('少し勝ったらやめる', (p, i, q, r, pl) => pl > 10 ? 'end' : q || (r() < .5 ? 1 : -1));
 for (const x of [1000, 1400, 1800, 2200]) { market('流れに乗る', follow(20, 6), x); market('遅れて乗る', follow(45, 12), x); }
 const T = s => J.total(C(s)); [['As Kh', 21, true], ['As Ah', 12, true], ['As 6h Kd', 17, false], ['As Ah Ad 8c', 21, true], ['Ks Qh 2d', 22, false]].forEach(([s, n, soft]) => assert.deepStrictEqual(T(s), { n, soft }, s));
-[['As Kh', '7d 7c 7s', '2c 3c', 0], ['As Kh', 'Ad Qc', '2c 3c', -1], ['Ks Qh 2d', 'Kd 6c 9s', 'Kc 5c 9d', -1], ['Ks Qh 2d', '2d 3c', 'Kc 5c 9d', 1], ['Ks 7h', 'Kd 9c', 'Kc 9h', -1], ['Ks 7h', 'Kd 6c', 'Kc Qh', 2], ['Ks 9h', 'Kd 6c', 'Kc 6h', 0]].forEach(([a, b, c, u]) => assert.strictEqual(J.winner([C(a), C(b), C(c)]), u, a));
-function blackjack(name, f, sk = 1, N = 200000) { // 3人勝負。f(合計, 乱数) がもう1枚もらうか。勝てば+2、負ければ−1
+[['As Kh', '7d 7c 7s', '2c 3c', [0]], ['As Kh', 'Ad Qc', '2c 3c', [0, 1]], ['Ks Qh 2d', 'Kd 6c 9s', 'Kc 5c 9d', []], ['Ks Qh 2d', '2d 3c', 'Kc 5c 9d', [1]], ['Ks 7h', 'Kd 9c', 'Kc 9h', [1, 2]], ['Ks 7h', 'Kd 7c', 'Kc 7d', [0, 1, 2]], ['Ks 9h', 'Kd 6c', 'Kc 6h', [0]]].forEach(([a, b, c, u]) => assert.deepStrictEqual(J.winners([C(a), C(b), C(c)]), u, a));
+assert.deepStrictEqual([[[0], 0, 4], [[0, 1], 0, 4], [[0, 1, 2], 0, 4], [[1], 0, 4], [[0, 1, 2, 3], 0, 4], [[], 0, 4]].map(a => J.share(...a)), [3, 1, 1 / 3, -1, 0, 0]);
+function blackjack(name, f, sk = 1, N = 200000) { // 4人勝負。f(合計, 乱数) がもう1枚もらうか。同点なら負けた人の賭けを山分け
   const r = rng(5); let sum = 0, win = 0, push = 0;
   for (let k = 0; k < N; k++) {
-    const d = J.deck(r), field = d.pop(), h = [0, 1, 2].map(() => [field, d.pop()]), on = [true, true, true];
-    while (on.some(x => x)) for (let i = 0; i < 3; i++) if (on[i] && (on[i] = i ? J.wants(r, h[i], sk) : J.total(h[0]).n < 21 && f(J.total(h[0]), r))) h[i].push(d.pop());
-    const u = J.winner(h); sum += u < 0 ? 0 : u ? -1 : 2; if (!u) win++; if (u < 0) push++;
+    const d = J.deck(r), field = d.pop(), h = [0, 1, 2, 3].map(() => [field, d.pop()]), on = [true, true, true, true];
+    while (on.some(x => x)) for (let i = 0; i < 4; i++) if (on[i] && (on[i] = i ? J.wants(r, h[i], sk) : J.total(h[0]).n < 21 && f(J.total(h[0]), r))) h[i].push(d.pop());
+    const u = J.share(J.winners(h), 0, 4); sum += u; if (u > 0) win++; if (!u) push++;
   }
   out.push({ ゲーム: 'ブラックジャック', 作戦: name, 勝率: (win / N * 100).toFixed(1) + '%', 平均増減: (sum / N).toFixed(3), 引き分け: (push / N * 100).toFixed(0) + '%' });
 }

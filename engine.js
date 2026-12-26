@@ -131,11 +131,13 @@
     // 相手がもう1枚もらうか。cards は場の札＋手札。弱い相手ほど、やめどきがぶれる
     BEST: 18,
     wants(r, cards, sk = 1) { const { n, soft } = blackjack.total(cards); return n < 21 && n < (r() < sk ? blackjack.BEST + (soft ? 2 : 0) : 12 + Math.floor(r() * 8)); },
-    // 21に一番近い1人の番号。同じ21なら2枚の方が強い。先頭が並んだとき、全員バーストのときは -1（引き分け）
-    winner(hands) {
+    // 21に一番近い人の番号。同点なら全員。同じ21なら2枚の方が強い。全員バーストなら空
+    winners(hands) {
       const v = hands.map(c => { const n = blackjack.total(c).n; return n > 21 ? 0 : n * 2 + blackjack.natural(c); }), top = Math.max(...v);
-      return top && v.filter(x => x === top).length === 1 ? v.indexOf(top) : -1;
-    }
+      return top ? v.flatMap((x, i) => x === top ? [i] : []) : [];
+    },
+    // i番の人の差し引き（賭けの何倍か）。負けた人の賭けを、勝った人で山分けする
+    share: (win, i, n) => !win.length || win.length === n ? 0 : win.includes(i) ? (n - win.length) / win.length : -1
   };
 
   // ---- 5. ハイ＆ロー（相手なし。次の札が上か下かを当て続け、好きなところで降りる） ----
