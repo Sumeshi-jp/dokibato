@@ -89,4 +89,4 @@
 - 今日のお題：daily.js。日付から3つ決まり、全員同じ。レートは増やさない。全部クリアで連続日数が増える
 - 友達の部屋のスタンプ：rooms/{code}/say/{uid}。database.rules.json を Firebase に反映するまで、ボタンは出ない
 - 順位表は上位10人。本物の人の読み取りは最大19件、同じ答えを5分使う
-- Googleでの引き継ぎ：net.js の GOOGLE を true にすると出る。先に Firebase で Google ログインを有効にし、about の「保存されるデータ」にメールアドレスの扱いを書く
+- 引き継ぎコード：メールアドレスを公開しない方針なので、Googleログインは使わない。Realtime Database の carry/{12文字} に記録を預け、24時間以内に1回だけ受け取れる。スタンプと同じく、database.rules.json の反映が必要

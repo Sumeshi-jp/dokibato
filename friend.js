@@ -43,6 +43,17 @@ const Friend = (function () {
   }
   const people = () => Object.entries(s.guests).map(([u, p]) => ({ u, ...p })).sort((a, b) => (b.u === s.host) - (a.u === s.host) || a.at - b.at);
 
+  // ---- 引き継ぎコード。メールもログインも使わない。24時間以内に1回だけ使える ----
+  const CKEY = 'rate-battle-carry', carry = c => d.ref(db, 'carry/' + c), idle = () => { if (!s) d.goOffline(db); };
+  async function carryOut(v) { // 記録を預けて、12文字のコードを返す
+    await connect(); const last = localStorage.getItem(CKEY), c = newCode() + newCode();
+    try { if (last) await d.remove(carry(last)).catch(() => {}); await d.set(carry(c), { v: JSON.stringify(v), at: d.serverTimestamp() }); localStorage.setItem(CKEY, c); return c; } finally { idle(); }
+  }
+  async function carryIn(c) { // コードの記録を受け取る。なければ null。done を呼ぶとコードは使えなくなる
+    await connect(); try { const x = (await d.get(carry(c)).catch(e => { if (/permission/i.test(e.message)) return null; throw e; })); return x && x.exists() ? read(x.val().v) : null; } finally { idle(); }
+  }
+  async function carryDone(c) { await connect(); try { await d.remove(carry(c)); } finally { idle(); } }
+
   // ---- ゲームごとの進め方（部屋を作った人の端末で使う）。seats＝人数、sec＝制限時間 ----
   // apply は { after: 次の番までのミリ秒, x: 全員に見せるもの, draw: 札を引いた席 } を返す
   const O = RateEngine.poker, J = RateEngine.blackjack, rnd = Math.random, SK = .6;
@@ -120,7 +131,7 @@ const Friend = (function () {
 
   return {
     WORDS, say: i => { if (!s || !s.say || Date.now() - (s.last || 0) < 1200) return; s.last = Date.now(); const me = s; d.set(at('say/' + uid), { i, at: d.serverTimestamp() }).then(() => { if (s === me) tell('say', { name: me.name, i, me: true }); }, () => { me.say = false; if (s === me) tell('room'); }); },
-    make, join, leave, start, people, on: f => { tell = f; },
+    carryOut, carryIn, carryDone, make, join, leave, start, people, on: f => { tell = f; },
     seats: g => G[g].seats, hand: k => s && s.hand && s.hand.k === k ? s.hand.h : [],
     log: (k, n) => s && s.logs[k] ? s.logs[k][n] : null, move: (k, n, c) => { if (s) d.set(at('move/' + uid), JSON.stringify({ k, n, c })).catch(() => {}); },
     setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(s.rule); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },

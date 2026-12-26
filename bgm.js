@@ -1,7 +1,7 @@
 // BGM。music/ の曲を場面ごとに流す（出典は music/CREDITS.txt）。曲は、流すときに1つずつ読み込む
 (function (root) {
   'use strict';
-  const SAME = { daifugo: 'poker' }; // 専用の曲が決まるまで、同じ曲を使う
+  const SAME = {}; // 専用の曲がないゲームは { ゲーム: 借りる曲 } と書く
   const RATE = [1, 1.05, 1.1], VOL = .4; // ピンチのとき（1・2）は少し速くなる
   const el = new Audio(); el.loop = true; el.preload = 'auto';
   let on = true, name = null, now = null, got = null, hot = 0, gain = null, ready = false, timer = 0, last = -1, still = 0; const files = {};

@@ -1,5 +1,15 @@
 {
   "rules": {
+    "carry": {
+      "$c": {
+        ".read": "auth != null && data.exists() && data.child('at').val() > now - 86400000",
+        ".write": "auth != null && ((!data.exists() && newData.exists()) || (data.exists() && !newData.exists()))",
+        ".validate": "$c.matches(/^[a-z0-9]{12}$/) && newData.hasChildren(['v', 'at'])",
+        "v": { ".validate": "newData.isString() && newData.val().length < 1500" },
+        "at": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
     "rooms": {
       "$c": {
         ".read": "auth != null && data.child('host').val() === auth.uid",

@@ -9,7 +9,7 @@
 
   function load() {
     const d = {}; for (const k in GAMES) d[k] = { rate: 1000, win: 0, lose: 0, bet: 1 }; d.muted = false; d.bgm = true; d.sel = 'poker'; d.name = '';
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; d.today = s.today; d.days = s.days; d.sent = s.sent; } } catch { /* 読めなければ最初から */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; d.today = s.today; d.days = s.days; } } catch { /* 読めなければ最初から */ }
     if (d.pending) { const g = d[d.pending.game]; if (g) { g.rate -= d.pending.loss; g.lose++; g.run = 0; d.notice = `途中で抜けたので負け　${GAMES[d.pending.game][0]} −${d.pending.loss}`; } d.pending = null; }
     return d;
   }
@@ -62,6 +62,30 @@
     const g = data[k], b = picks(k); g.bet = Math.min(g.bet, b.length - 1);
     return `<div class="bets row" role="group" aria-label="${k === 'market' ? '倍率' : '賭けるレート'}">${b.map((v, i) => `<button data-a="bet" data-g="${k}" data-i="${i}" class="num ${i === g.bet ? 'on' : ''}" aria-pressed="${i === g.bet}">${v}${k === 'market' ? '<small>倍</small>' : ''}</button>`).join('')}</div>`;
   }
+  // 引き継ぎ。前の端末でコードを出し、新しい端末で入れる
+  const packed = () => ({ name: data.name, days: data.days, today: data.today, g: Object.fromEntries(Object.keys(GAMES).map(k => [k, ['rate', 'win', 'lose', 'run', 'best'].map(x => data[k][x] || 0)])) });
+  function unpack(v) { // 届いた記録は、数字と形を確かめてから使う
+    const n = (x, lo) => Number.isFinite(x) ? Math.max(lo, Math.min(1e6, Math.trunc(x))) : null; if (!v || typeof v !== 'object' || !v.g) return false; const g = {};
+    for (const k in GAMES) { const a = v.g[k]; if (!Array.isArray(a)) continue; const [rate, win, lose, run, best] = a.map((x, i) => n(x, i ? 0 : -1e6)); if ([rate, win, lose].some(x => x === null || x === undefined)) return false; g[k] = { rate, win, lose, run: run || 0, best: best || 0 }; }
+    if (!Object.keys(g).length) return false; for (const k in g) Object.assign(data[k], g[k]); data.name = String(v.name || '').slice(0, 8);
+    data.days = v.days && typeof v.days.last === 'string' && Number.isFinite(v.days.n) ? { last: v.days.last, n: n(v.days.n, 0) } : undefined; data.today = undefined; save(); N.push(data); return true;
+  }
+  function carry(done) {
+    const d = document.createElement('dialog'), el = s => d.querySelector(s), used = Object.keys(GAMES).some(k => data[k].win + data[k].lose); d.className = 'help carry'; let sure = false, busy = false;
+    d.innerHTML = `<h2>記録の引き継ぎ</h2><h3>前の端末</h3><p class="code num" hidden></p><button id="out">コードを出す</button><h3>新しい端末</h3><input id="code" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="引き継ぎコード" placeholder="コードを入れる"><button id="in">引き継ぐ</button><p class="msg" role="status"></p><button class="x">閉じる</button>`;
+    document.body.append(d); const msg = x => { el('.msg').textContent = x; }, box = el('#code'); box.oninput = () => { sure = false; el('#in').textContent = '引き継ぐ'; };
+    d.onclick = async e => {
+      const b = e.target.closest('button'); if (e.target === d || b && b.className === 'x') return d.close(); if (!b || busy) return; S.tap(); msg('');
+      if (b.id === 'out') {
+        if (b.dataset.c) { try { await navigator.clipboard.writeText(b.dataset.c); msg('コピーしました'); } catch { msg('コピーできませんでした'); } return; }
+        busy = true; msg('コードを作っています'); try { const c = (await Friend.carryOut(packed())).match(/.{4}/g).join('-'); el('.code').textContent = c; el('.code').hidden = false; b.dataset.c = c; b.textContent = 'コードをコピー'; msg('24時間以内に、1回だけ使えます'); } catch { msg('コードを作れませんでした。電波を確かめてください'); } busy = false;
+      } else if (b.id === 'in') {
+        const c = box.value.toLowerCase().replace(/[^a-z0-9]/g, ''); if (c.length !== 12) return msg('コードは12文字です'); if (used && !sure) { sure = true; b.textContent = '置き換える'; return msg('この端末の今の記録は消えます'); }
+        busy = true; msg('探しています'); try { const v = await Friend.carryIn(c); if (!unpack(v)) msg('コードが違うか、期限が切れています'); else { Friend.carryDone(c).catch(() => {}); d.close(); done(); } } catch { msg('つながりませんでした。もう一度押してください'); } busy = false;
+      }
+    };
+    d.onclose = () => d.remove(); d.showModal(); el('.x').focus({ focusVisible: false });
+  }
   function today() { // 今日のお題と、ゲームごとの最高連勝
     const d = document.createElement('dialog'), best = Object.keys(GAMES).filter(k => data[k].best > 1); d.className = 'help daily';
     d.innerHTML = `<h2>今日のお題</h2><ol>${Daily.list(data).map(x => `<li class="${x.now === x.need ? 'here' : ''}"><span>${x.text}</span><b class="num">${x.now}/${x.need}</b></li>`).join('')}</ol>${best.length ? `<h2>最高連勝</h2><ol>${best.map(k => `<li><span>${GAMES[k][0]}</span><b class="num">${data[k].best}</b></li>`).join('')}</ol>` : ''}<button>閉じる</button>`;
@@ -102,21 +126,17 @@
   function menu() { // 右から出るメニュー。名前・音・ゲームごとの成績（押すと順位）・リセット。閉じるときに保存する
     const d = document.createElement('dialog'); d.className = 'menu'; d.setAttribute('aria-label', 'メニュー');
     const recs = () => Object.keys(GAMES).map(k => `<button class="line" data-k="${k}"><span>${GAMES[k][0]}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><b class="num">${place(k)}</b></button>`).join('');
-    d.innerHTML = `<div class="top"><h2>メニュー</h2><button class="burger x" aria-label="閉じる"><i></i><i></i></button></div><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>効果音</span><i class="sw"></i></button><button class="line" id="bgm" role="switch" aria-checked="${data.bgm}"><span>BGM</span><i class="sw"></i></button>${N.google ? '<button class="line" id="goo"><span>Googleで引き継ぐ<small>機種変更しても続きから遊べます</small></span></button><p class="sub" id="ask" hidden></p>' : ''}<h3>順位</h3><div class="recs">${recs()}</div><h3>ルール</h3><nav>${Object.keys(GAMES).map(k => `<a class="line" href="rules/${k}.html">${GAMES[k][0]}</a>`).join('')}<a class="line" href="about.html">このサイトについて</a></nav><button id="wipe" class="line">レートを全部1000に戻す</button><p class="sub">対戦相手と順位にはボットを含みます</p>`;
+    d.innerHTML = `<div class="top"><h2>メニュー</h2><button class="burger x" aria-label="閉じる"><i></i><i></i></button></div><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>効果音</span><i class="sw"></i></button><button class="line" id="bgm" role="switch" aria-checked="${data.bgm}"><span>BGM</span><i class="sw"></i></button><button class="line" id="carry"><span>記録の引き継ぎ<small>機種変更しても続きから遊べます</small></span></button><h3>順位</h3><div class="recs">${recs()}</div><h3>ルール</h3><nav>${Object.keys(GAMES).map(k => `<a class="line" href="rules/${k}.html">${GAMES[k][0]}</a>`).join('')}<a class="line" href="about.html">このサイトについて</a></nav><button id="wipe" class="line">レートを全部1000に戻す</button><p class="sub">対戦相手と順位にはボットを含みます</p>`;
     document.body.append(d); const el = s => d.querySelector(s); let sure = false;
     d.onclick = e => {
       if (e.target === d || e.target.closest('.x')) return d.close(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) { S.tap(); return ranking(b.dataset.k); }
       if (b.id === 'snd') { data.muted = !data.muted; FX.mute(data.muted); save(); S.tap(); b.setAttribute('aria-checked', !data.muted); }
       if (b.id === 'bgm') { data.bgm = !data.bgm; BGM.on(data.bgm); save(); S.tap(); b.setAttribute('aria-checked', data.bgm); }
-      if (b.id === 'goo') {
-        const say = x => { b.firstChild.firstChild.textContent = x; }, box = el('#ask'); if (b.dataset.busy) return; b.dataset.busy = 1; data.name = el('#name').value.trim().slice(0, 8);
-        N.google(() => new Promise(ok => { box.hidden = false; box.innerHTML = 'このGoogleには別の記録があります。切り替えると、この端末のレートは消えます。<button data-y="1">切り替える</button><button data-y="">やめる</button>'; box.onclick = z => { const y = z.target.closest('button'); if (y) { z.stopPropagation(); box.hidden = true; ok(!!y.dataset.y); } }; d.addEventListener('close', () => ok(false), { once: true }); }))
-          .then(x => { if (x === 'ok') { el('#name').value = data.name; save(); el('.recs').innerHTML = recs(); say('Googleとつながっています'); } else delete b.dataset.busy; }, () => { delete b.dataset.busy; say('つながりませんでした。もう一度押す'); });
-      }
+      if (b.id === 'carry') { data.name = el('#name').value.trim().slice(0, 8); return carry(() => { el('#name').value = data.name; d.close(); }); }
       if (b.id === 'wipe') { if (!sure) { sure = true; b.textContent = 'もう一度押すと、レートと成績が消えます'; return; } for (const k in GAMES) Object.assign(data[k], { rate: 1000, win: 0, lose: 0, run: 0, best: 0 }); save(); d.close(); }
     };
     el('#name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); };
-    d.onclose = () => { data.name = el('#name').value.trim().slice(0, 8); save(); d.remove(); if (onGate) gate(); else home(); }; d.showModal(); el('.x').focus({ focusVisible: false }); if (N.google) N.linked().then(y => { if (y && d.open) { el('#goo').dataset.busy = 1; el('#goo span').firstChild.textContent = 'Googleとつながっています'; } }).catch(() => {});
+    d.onclose = () => { data.name = el('#name').value.trim().slice(0, 8); save(); d.remove(); if (onGate) gate(); else home(); }; d.showModal(); el('.x').focus({ focusVisible: false });
     Promise.all(Object.keys(GAMES).map(k => N.count(k, data[k].rate))).then(() => { if (d.open) el('.recs').innerHTML = recs(); }).catch(() => {});
   }
   let lastFoe = -1;
@@ -568,7 +588,6 @@
     else if (a === 'pass') { if (!m.over && m.turn === 'me' && m.held >= E.bomb.MIN) pass(); } else if (a === 'pos') position(+b.dataset.v); else if (a === 'cash' && !m.over && m.wait <= 0) marketEnd('確定', m.pl >= 0 ? 'up' : 'down');
   });
   addEventListener('keydown', e => { if (!m || e.repeat) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
-  N.onPull(quiet => { save(); if (!quiet && !m && !document.querySelector('dialog') && !$('.sheet')) { if (onGate) gate(); else home(); } });
   gate();
   const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !(Friend.room && Friend.room.code === c[1])) { Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room();
   const want = location.hash.slice(1); if (GAMES[want]) { history.replaceState(null, '', location.pathname + location.search); home(); choose(want); } // ルールのページの「遊ぶ」から来たとき
