@@ -320,7 +320,7 @@
   function help() {
     const ex = ['As Jh 8d 6c 3s', 'Ks Kh Ad 9c 4s', 'Ks Kd 9h 9c As', 'Qs Qh Qd Ac 8s', '6s 7h 8d 9c 10s', 'Kh Jh 9h 6h 2h', 'Js Jh Jd 8c 8s', '9s 9h 9d 9c Ks', '5h 6h 7h 8h 9h'], now = m.now ?? -1;
     const card = s => O.RANK.indexOf(s.slice(0, -1)) * 4 + 'shdc'.indexOf(s.slice(-1)), d = document.createElement('dialog');
-    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', m.play ? '負け' : '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
+    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', m.play ? '負け' : '賭けを失う'], ['使った札', 'もう出ない'], ['2 A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
     if (m.game === 'daifugo') { const R = m.g ? m.g.rule : m.friend ? Friend.room.rule : D.clean(D.ROOM), ban = D.BANS.filter((b, i) => R.ban >> i & 1).map(b => b[0]); RULE.daifugo = [['強さ', '2 A K Q J 10 … 4 3'], ['同じ数字', '2枚以上まとめて出せる'], ['出し方', '場と同じ枚数で、より強く'], ['パス', '場が流れるまで出せない'], ['ジョーカー', R.joker ? `${R.joker}枚。どの数字にもなる` : 'なし'], ...D.RULES.filter(([k]) => R[k]).map(([, a, b]) => [a, b]), ...(ban.length ? [['禁止上がり', `最後に ${ban.join('・')} を出すと最下位`]] : []), ...(m.friend || m.play ? [] : [['1位・2位', '賭けの1倍・半分をもらう'], ['3位・4位', '賭けの半分・全部を失う']])]; }
     if (m.friend || m.play) RULE.blackjack = RULE.blackjack.map(([a, b]) => [a, a === '21に一番近い人' ? '勝ち' : a === '1位が同点' ? '引き分けた人どうしで勝ち' : b]);
     const rows = RULE[m.game] ? RULE[m.game].map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`)
@@ -564,7 +564,7 @@
   // ---- 5. ハイ＆ロー ----
   const L = E.hilo;
   function hiloStart() {
-    Object.assign(m, { deck: L.deck(r), at: 0, val: 1, busy: true }); while (!L.mid(m.deck[m.at])) m.at++; m.deck.splice(0, m.at); m.at = 0; // 最初は必ず真ん中あたりの札
+    Object.assign(m, { deck: L.deck(r), at: 0, val: 1, busy: true }); while (!L.mid(m.deck[m.at])) m.at++; m.deck.splice(0, m.at); m.at = 0; // 最初の札も 2 と A は出さない
     app.innerHTML = `${bar('ルール')}<div class="live"><b class="num" id="gain">±0</b></div><div class="felt"><div class="board pair">${cardHtml('h0')}${cardHtml('h1')}</div></div><div class="used" aria-label="使った札"></div><div class="row" id="acts"></div><button class="bottom" data-a="bank" id="bank" aria-disabled="true">降りる</button>`;
     later(250, () => { openCard('h0'); m.busy = false; hiloTurn(); });
   }

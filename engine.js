@@ -143,7 +143,7 @@
   // ---- 5. ハイ＆ロー（相手なし。次の札が上か下かを当て続け、好きなところで降りる） ----
   const hilo = {
     MAX: 20, // 20倍になったら自動で降りる
-    mid: card => rank(card) >= 3 && rank(card) <= 9, // 5〜J。端の札はほとんど当たって増えないので、引き直す
+    mid: card => rank(card) >= 1 && rank(card) <= 11, // 3〜K。2 と A は片方しか選べず必ず当たるので、引き直す。3 と K は大穴を狙える
     deck: r => { const d = Array.from({ length: 52 }, (_, i) => i); for (let i = 51; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; },
     // 当たったときに何倍になるか。使った札は計算に入れないので、残りの札を数えると得になる。1000付近は多め、1400からは少しずつ渋くなる
     step(card, up, rate = 1000) { const k = rank(card), n = up ? 12 - k : k; return n ? 1 + (12 / n - 1) * (rate < 1400 ? 1.12 - 0.12 * clamp((rate - 1000) / 400, 0, 1) : 1 - 0.1 * clamp((rate - 1400) / 1400, 0, 1)) : 0; },

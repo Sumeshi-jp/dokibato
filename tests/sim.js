@@ -147,7 +147,8 @@ function blackjack(name, f, sk = 1, N = 200000) { // 4人勝負。f(合計, 乱�
 }
 const upto = k => ({ n, soft }) => n < k + (soft ? 2 : 0); blackjack('でたらめ', (t, r) => r() < .5); for (const k of [15, 16, 17, 18, 19]) blackjack(k + 'まで引く', upto(k));
 for (const x of [600, 1000, 1600, 2800]) blackjack(`一番得な引き方（相手${x}）`, upto(J.BEST), require('../engine.js').skill(x));
-assert.strictEqual(H.judge(C('Ks')[0], C('Ah')[0], true), 1); assert.strictEqual(H.judge(C('Ks')[0], C('Kh')[0], true), 0); assert.strictEqual(H.judge(C('5s')[0], C('9h')[0], false), -1); assert.strictEqual(H.step(C('As')[0], true), 0); assert.strictEqual(H.step(C('As')[0], false), 1); assert.strictEqual(H.step(C('8s')[0], true), 2);
+assert.strictEqual(H.judge(C('Ks')[0], C('Ah')[0], true), 1); assert.strictEqual(H.judge(C('Ks')[0], C('Kh')[0], true), 0); assert.strictEqual(H.judge(C('5s')[0], C('9h')[0], false), -1); assert.strictEqual(H.step(C('As')[0], true), 0); assert.strictEqual(H.step(C('As')[0], false), 1); assert.strictEqual(H.step(C('8s')[0], true, 1400), 2); assert.strictEqual(H.step(C('8s')[0], true, 1000), 2.12); // 1000付近は多め
+assert.deepStrictEqual([...Array(13).keys()].filter(k => H.mid(k * 4)), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); // 引き直すのは 2 と A だけ
 function hilo(name, f, rate = 1000, N = 200000) { // f は 1：上、-1：下、0：降りる
   const r = rng(9); let sum = 0, win = 0, len = 0;
   for (let k = 0; k < N; k++) {
