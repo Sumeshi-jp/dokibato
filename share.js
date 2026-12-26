@@ -4,12 +4,12 @@ const Share = (function () {
   const HOME = 'https://sumeshi-jp.github.io/rate-battle/', JP = '"Hiragino Sans", "Noto Sans JP", sans-serif', NUM = '"DIN Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
   const logo = new Image(); logo.src = 'logo.svg';
   const num = n => n < 0 ? '−' + -n : String(n), sign = n => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n);
-  const text = x => `ドキドキバトルの${x.name}で${sign(x.d)}。レート${num(x.rate)}${x.place ? `、${x.place}` : ''}${x.run > 1 ? `、${x.run}連勝中` : ''}`;
+  const text = x => `ドキバトの${x.name}で${sign(x.d)}。レート${num(x.rate)}${x.place ? `、${x.place}` : ''}${x.run > 1 ? `、${x.run}連勝中` : ''}`;
   async function image(x) {
     try { await logo.decode(); } catch { /* ロゴがなくても作る */ }
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1200; c.height = 630;
     const put = (s, X, Y, font, max) => { g.font = font; g.fillText(s, X, Y, max); };
-    g.fillStyle = x.d > 0 ? '#c6f135' : x.d < 0 ? '#ff8a7a' : '#f7f7f2'; g.fillRect(0, 0, 1200, 630); g.fillStyle = '#0d0d0f'; g.fillRect(0, 0, 1200, 118); if (logo.naturalWidth) g.drawImage(logo, 44, 24, 383, 70);
+    g.fillStyle = x.d > 0 ? '#c6f135' : x.d < 0 ? '#ff8a7a' : '#f7f7f2'; g.fillRect(0, 0, 1200, 630); g.fillStyle = '#0d0d0f'; g.fillRect(0, 0, 1200, 118); if (logo.naturalWidth) g.drawImage(logo, 44, 20, 78 * logo.naturalWidth / logo.naturalHeight, 78);
     put(x.name + (x.run > 1 ? `　${x.run}連勝` : ''), 56, 204, `900 58px ${JP}`, 1080); put(sign(x.d), 48, 470, `700 310px ${NUM}`, 1090);
     put('レート', 56, 578, `800 38px ${JP}`); put(num(x.rate), 190, 584, `700 84px ${NUM}`);
     if (x.place) { g.textAlign = 'right'; put(x.place, 1144, 578, `900 64px ${JP}`); put('順位はボットを含みます', 1144, 612, `600 20px ${JP}`); }
