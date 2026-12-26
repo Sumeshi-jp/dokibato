@@ -29,7 +29,7 @@
   const shake = (el, n = 8) => anim(el, [0, -n, n, -n * .6, n * .6, 0].map(x => ({ transform: `translateX(${x}px)` })), { duration: 380 });
   function burst(text, cls = '') { // 画面の真ん中に大きく出す言葉
     const e = document.createElement('p'); e.className = 'burst ' + cls; e.textContent = text; document.body.append(e);
-    anim(e, [{ transform: 'translateY(-50%) scaleY(0)' }, { transform: 'translateY(-50%)', offset: .15 }, { transform: 'translateY(-50%)', offset: .88 }, { transform: 'translateY(-50%) scaleY(0)' }], { duration: 900, fill: 'forwards' });
+    anim(e, [{ transform: 'translateY(-50%) scale(.8)', opacity: 0 }, { transform: 'translateY(-50%)', opacity: 1, offset: .15 }, { transform: 'translateY(-50%)', opacity: 1, offset: .88 }, { transform: 'translateY(-50%) scale(.96)', opacity: 0 }], { duration: 900, fill: 'forwards' });
     setTimeout(() => e.remove(), 900);
   }
   function flash(color) { const e = document.createElement('div'); e.className = 'flash'; e.style.background = color; document.body.append(e); anim(e, [{ opacity: .45 }, { opacity: 0 }], { duration: 320, fill: 'forwards' }); setTimeout(() => e.remove(), calm ? 60 : 320); }

@@ -3,18 +3,18 @@
 const Friend = (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js', URL_DB = 'https://rate-battle-default-rtdb.asia-southeast1.firebasedatabase.app';
-  const D = RateEngine.daifugo, RKEY = 'rate-battle-rule', OLD = 'rate-battle-room', AWAY = 8000;
+  const D = RateEngine.daifugo, RKEY = 'rate-battle-rule2', OLD = 'rate-battle-room', AWAY = 8000;
   const WORDS = ['ナイス', 'うまい', 'まじか', 'やられた', 'はやく', 'もう1回'];
   let d = null, db = null, uid = '', s = null, T = null, tell = () => {};
   async function connect() { const [x, me] = await Promise.all([import(SDK), RateNet.account()]); d = x; uid = me.user.uid; db = db || d.getDatabase(me.app, URL_DB); d.goOnline(db); }
   const at = (p = '') => d.ref(db, `rooms/${s.code}${p && '/' + p}`), read = v => { try { return JSON.parse(v); } catch { return null; } };
   const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join('');
 
-  const clean = v => { const o = { g: v && Object.hasOwn(G, v.g) ? v.g : 'daifugo', joker: [0, 1, 2].includes(v && v.joker) ? v.joker : D.BASE.joker }; D.RULES.forEach(([k]) => { o[k] = v && k in v ? +!!v[k] : D.BASE[k]; }); return o; }; // 届いた設定は、知っている項目だけ使う
+  const clean = v => ({ g: v && Object.hasOwn(G, v.g) ? v.g : 'daifugo', ...D.clean(v) }), pack = v => ({ g: v.g, ...D.pack(v) }); // 届いた設定は、知っている項目だけ使う
   async function make(name) {
     await connect(); const last = localStorage.getItem(OLD); s = { code: newCode(), name };
     if (last) d.remove(d.ref(db, 'rooms/' + last)).catch(() => {}); // 前に作った部屋を片づける
-    await d.set(at(), { host: uid, at: d.serverTimestamp(), rule: JSON.stringify(clean(read(localStorage.getItem(RKEY)))) }); localStorage.setItem(OLD, s.code); await enter(); return s.code;
+    await d.set(at(), { host: uid, at: d.serverTimestamp(), rule: JSON.stringify(pack(clean(read(localStorage.getItem(RKEY))))) }); localStorage.setItem(OLD, s.code); await enter(); return s.code;
   }
   async function join(code, name) { await connect(); s = { code, name }; await enter(); }
   async function enter() {
@@ -61,13 +61,14 @@ const Friend = (function () {
   const G = {
     daifugo: {
       seats: 4, sec: 25, first: 1300, think: () => 450 + rnd() * 450,
-      deal(rule, champ) { const g = D.start(rnd, rule, champ); return [g, { hands: g.hands, turn: g.turn }, { rule, champ, turn: g.turn, counts: g.hands.map(h => h.length) }]; },
+      deal(rule, champ) { const g = D.start(rnd, rule, champ); return [g, { hands: g.hands, turn: g.turn }, { rule: pack(rule), champ, turn: g.turn, counts: g.hands.map(h => h.length) }]; },
       load: (deal, game) => D.blank(deal.hands, deal.turn, clean(game.rule), game.champ),
-      auto: g => D.moves(g.hands[g.turn], g).length ? undefined : null,
-      ok: (g, c) => c ? Array.isArray(c) && c.every(x => g.hands[g.turn].includes(x)) && new Set(c).size === c.length && D.beats(c, g) : !!g.field,
-      bot: g => D.choose(rnd, g, SK),
-      late: g => g.field ? null : D.moves(g.hands[g.turn], g).filter(x => x.length === 1).sort((a, b) => (D.str(a[0]) - D.str(b[0])) * (D.way(g) ? -1 : 1))[0],
-      apply(g, c) { const ev = D.apply(g, c); return { after: D.pause(ev, c) + (ev.clear ? 600 : 0) }; }
+      auto: g => g.wait || D.moves(g.hands[g.turn], g).length ? undefined : null,
+      ok: (g, c) => D.legal(g, c), bot: g => D.choose(rnd, g, SK), late: g => D.late(g),
+      apply(g, c) { // 7渡しの札は、渡した人ともらった人だけに届ける
+        const w = g.wait, s = g.turn, ev = D.apply(g, c), x = {}; if (ev.q) x.q = ev.q; if (ev.lost) x.b = ev.lost;
+        return { after: D.pause(ev, c) + (ev.clear ? 600 : 0), x, priv: w && w.t === 'give' ? [s, w.to] : null };
+      }
     },
     blackjack: { // 21以上になったら自動で「止めた」にする。ほかの人には、バーストしたことがわからない
       seats: 4, sec: 20, first: 1900, think: () => 700 + rnd() * 700,
@@ -107,11 +108,11 @@ const Friend = (function () {
     const top = old && old.name === 'daifugo' && name === 'daifugo' && old.seats[old.g.out[0]], champ = top ? seats.findIndex(p => top.u ? p.u === top.u : !p.u && p.name === top.name) : -1; // 都落ち用に、前の大富豪を覚えておく
     const [g, deal, open] = A.deal(s.rule, champ), hand = {}; seats.forEach((p, i) => { if (p.u) hand[p.u] = JSON.stringify({ k, h: g.hands[i] }); });
     const up = { log: null, move: null, hand, deal: JSON.stringify({ k, ...deal }), game: JSON.stringify({ k, g: name, seats, ...open }) };
-    if (T) clearTimeout(T.timer); s.moves = {}; T = { name, g, k, n: 0, seats, after: A.first }; await d.update(at(), up); step();
+    if (T) clearTimeout(T.timer); s.moves = {}; T = { name, g, k, n: 0, seats, after: A.first, first: g.hands.map(h => h.slice()), deal, a: {} }; await d.update(at(), up); step();
   }
   async function resume() { // 読み込み直しても、続きから進められるようにする
     const me = s, room = (await d.get(at())).val(); if (s !== me || !room || !room.deal || !room.game) return; const deal = read(room.deal), game = read(room.game), A = G[game.g];
-    const g = A.load(deal, game), log = room.log || {}; let n = 0; for (; log[n] && !g.over; n++) A.apply(g, read(log[n]).c); T = { name: game.g, g, k: deal.k, n, seats: game.seats, after: 1500 }; step();
+    const g = A.load(deal, game), log = room.log || {}, a = deal.a || {}; let n = 0; for (; log[n] && !g.over; n++) A.apply(g, a[n] ? a[n].c : read(log[n]).c); T = { name: game.g, g, k: deal.k, n, seats: game.seats, after: 1500, first: deal.hands, deal, a }; step();
   }
   const here = i => { const p = T.seats[i]; return p.u && s.guests[p.u] && s.guests[p.u].on; };
   function step() { const t = T; clearTimeout(t.timer); if (t.g.over) return; t.at = Date.now() + t.after; watch(); }
@@ -126,15 +127,19 @@ const Friend = (function () {
   function commit(c, none = 0) {
     const t = T, g = t.g, e = { k: t.k, s: g.turn, c }; if (none) e.p = 1; const o = G[t.name].apply(g, c), up = {}, p = t.seats[o.draw]; Object.assign(e, o.x);
     up['log/' + t.n] = JSON.stringify(e); if (p && p.u) up['hand/' + p.u] = JSON.stringify({ k: t.k, h: g.hands[o.draw] }); // 引いた札は、本人にだけ届く
+    if (o.priv) { // 誰が何枚渡したかだけを全員に見せる。中身は2人の手札と、部屋の主の控えに書く
+      e.c = c.length; up['log/' + t.n] = JSON.stringify(e); t.a[t.n] = { p: o.priv, c }; up.deal = JSON.stringify({ k: t.k, ...t.deal, a: t.a });
+      for (const i of o.priv) if (t.seats[i].u) { const l = Object.entries(t.a).filter(([, v]) => v.p.includes(i)).map(([n, v]) => [n, v.c]); let j; do j = JSON.stringify({ k: t.k, h: t.first[i], a: Object.fromEntries(l) }); while (j.length > 290 && l.shift()); up['hand/' + t.seats[i].u] = j; }
+    }
     d.update(at(), up).catch(() => {}); t.n++; t.after = o.after; step(); // 画面の動きが終わるのを待ってから次へ
   }
 
   return {
     WORDS, say: i => { if (!s || !s.say || Date.now() - (s.last || 0) < 1200) return; s.last = Date.now(); const me = s; d.set(at('say/' + uid), { i, at: d.serverTimestamp() }).then(() => { if (s === me) tell('say', { name: me.name, i, me: true }); }, () => { me.say = false; if (s === me) tell('room'); }); },
     carryOut, carryIn, carryDone, make, join, leave, start, people, on: f => { tell = f; },
-    seats: g => G[g].seats, hand: k => s && s.hand && s.hand.k === k ? s.hand.h : [],
+    seats: g => G[g].seats, given: (k, n) => s && s.hand && s.hand.k === k && s.hand.a ? s.hand.a[n] : undefined, hand: k => s && s.hand && s.hand.k === k ? s.hand.h : [],
     log: (k, n) => s && s.logs[k] ? s.logs[k][n] : null, move: (k, n, c) => { if (s) d.set(at('move/' + uid), JSON.stringify({ k, n, c })).catch(() => {}); },
-    setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(s.rule); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },
+    setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(pack(s.rule)); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },
     rename: name => { if (s) { s.name = name; d.set(at('guests/' + uid + '/name'), name).catch(() => {}); } },
     get room() { return s && { code: s.code, mine: s.mine, uid, host: s.host, guests: s.guests, online: s.online, say: s.say, rule: s.rule, game: s.game }; }
   };

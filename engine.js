@@ -151,29 +151,50 @@
   };
 
   // ---- ボット5万体。種が決まった乱数から作るので、どの端末でも同じ顔ぶれになり、保存もいらない ----
-  // ---- 6. 大富豪（4人）。レート戦は BASE のルールで固定。友達の部屋では RULES を切り替えられる ----
+  // ---- 6. 大富豪（4人）。レート戦は BASE のルールで固定。友達の部屋は ROOM から始めて、RULES と BANS を切り替えられる ----
   const daifugo = {
     JOKER: 52, // 2枚目のジョーカーは53
     PAY: [1, .5, -.5, -1], NAMES: ['大富豪', '富豪', '貧民', '大貧民'],
-    BASE: { joker: 1, eight: 1, rev: 1, back: 0, lock: 0, run: 0, spade: 0, fall: 0 },
-    RULES: [['eight', '8切り', '8を出すと場が流れる'], ['rev', '革命', '4枚以上で強さが逆になる'], ['back', '11バック', 'Jを出すと、流れるまで強さが逆'], ['lock', 'しばり', '続いたマークしか出せない'], ['run', '階段', '同じマークの続き数字を3枚以上'], ['spade', 'スペ3返し', '♠3が1枚のジョーカーに勝つ'], ['fall', '都落ち', '大富豪が次に1位を逃すと最下位']],
+    BASE: { joker: 1, eight: 1, rev: 1, ban: 0 },
+    ROOM: { joker: 1, run: 1, lock: 1, num: 1, geki: 1, eight: 1, back: 1, rev: 1, spade: 1, seven: 1, ten: 1, bomb: 1, ban: 7 },
+    // 並び順は保存の形（rulePack）に使うので、足すときは最後に足す
+    RULES: [['run', '階段', '同じマークの続き数字を3枚以上'], ['lock', 'マーク縛り', '同じマークが続くと、そのマークだけ'], ['num', '数字縛り', '数字が続くと、次の数字だけ'], ['geki', '激シバ', 'マークと数字の両方で縛る'],
+      ['eight', '8切り', '場が流れる'], ['back', 'Jバック', '流れるまで強さが逆'], ['rev', '革命', '4枚以上で強さが逆'], ['spade', 'スペ3返し', '♠3が1枚のジョーカーに勝つ'], ['seven', '7渡し', '出した枚数を次の人に渡す'], ['ten', '10捨て', '出した枚数を捨てる'], ['bomb', '12ボンバー', 'Qの枚数だけ数字を選び、全員が捨てる'],
+      ['skip5', '5スキップ', '出した枚数の人を飛ばす'], ['skip13', '13スキップ', 'Kの枚数の人を飛ばす'], ['turn', 'リバース', '9で回る向きが逆'], ['roku', 'ろくろ首', '6を2枚で場が流れる'], ['kyu', '救急車', '9を2枚で場が流れる'], ['suna', '砂嵐', '3を3枚はどの3枚にも勝ち、場が流れる'], ['stop4', '4止め', '8切りを同じ枚数の4で止める'], ['revive', '死者蘇生', '4を出すと、下の札をもらう'], ['fall', '都落ち', '大富豪が次に1位を逃すと最下位']],
+    SECTIONS: [['出し方', 0, 4], ['効果', 4, 11], ['追加ルール', 11, 20]],
+    BANS: [['ジョーカー', c => c >= 52], ['2', c => c >= 0 && c < 52 && ((c >> 2) + 12) % 13 === 12], ['3', c => c >> 2 === 1], ['8', c => c >> 2 === 6], ['J', c => c >> 2 === 9], ['スペードの3', c => c === 4]],
+    pack(rule) { return { joker: rule.joker, on: this.RULES.reduce((a, [k], i) => a | (rule[k] ? 1 << i : 0), 0), ban: rule.ban }; }, // 送るときの短い形
+    clean(v) { // 届いた設定は、知っている項目だけ使う
+      const o = v && typeof v === 'object' ? v : {}, bits = Number.isInteger(o.on), r = { joker: [0, 1, 2].includes(o.joker) ? o.joker : this.ROOM.joker, ban: Number.isInteger(o.ban) ? o.ban & 63 : this.ROOM.ban };
+      this.RULES.forEach(([k], i) => { r[k] = bits ? o.on >> i & 1 : k in o ? +!!o[k] : this.ROOM[k] || 0; }); return r;
+    },
     isJ: c => c >= 52, str: c => c >= 52 ? 13 : ((c >> 2) + 12) % 13, // 強さ。3が0、2が12、ジョーカーは13
-    way: g => !!g.rev !== !!g.back, // 今、強さが逆か（革命と11バックが重なると元に戻る）
+    way: g => !!g.rev !== !!g.back, // 今、強さが逆か（革命とJバックが重なると元に戻る）
+    isBan(c, g) { return this.BANS.some(([, f], i) => g.rule.ban >> i & 1 && f(c)); },
+    foul(cards, g) { return !!g.rule.ban && cards.some(c => this.isBan(c, g)); }, // この札で上がると反則か
     set(cards) { const v = [...new Set(cards.map(this.str))].filter(x => x < 13); return !cards.length || v.length > 1 ? null : { n: cards.length, v: v.length ? v[0] : 13 }; },
     stair(cards, down) { // 階段。ジョーカーは間を埋めるか、端につなぐ
       const a = cards.filter(c => c < 52), n = cards.length, v = a.map(this.str); if (n < 3 || a.length < 2 || new Set(a.map(c => c & 3)).size > 1 || new Set(v).size < v.length) return null;
       const lo = Math.min(...v), hi = Math.max(...v), extra = n - (hi - lo + 1); if (extra < 0) return null; return { n, v: down ? Math.max(0, lo - extra) : lo - Math.max(0, hi + extra - 12), run: 1 };
     },
     kind(cards, g) { const s = g.field && g.field.run ? null : this.set(cards); return s || (g.rule.run && !(g.field && !g.field.run) ? this.stair(cards, this.way(g)) : null); }, // 出せる形か。だめなら null
+    storm(cards, g) { return !!g.rule.suna && cards.length === 3 && cards.every(c => c < 52 && this.str(c) === 0); },
     beats(cards, g) {
-      const k = this.kind(cards, g), f = g.field; if (!k) return false; if (!f) return true; if (k.n !== f.n) return false;
+      const k = this.kind(cards, g), f = g.field; if (!k) return false; if (!f) return true; if (k.n !== f.n) return false; if (this.storm(cards, g)) return true;
       if (f.v === 13) return !!g.rule.spade && k.n === 1 && cards[0] === 4; // ジョーカーに勝てるのは♠3だけ
       if (g.lock) { const s = cards.filter(c => c < 52).map(c => c & 3); if (!s.every(x => g.lock.includes(x))) return false; }
+      if (g.num && !k.run && k.v < 13 && k.v !== f.v + (this.way(g) ? -1 : 1)) return false;
       return k.v === 13 || (this.way(g) ? k.v < f.v : k.v > f.v);
     },
-    // 今出せる組をすべて。all でなければ、マーク違いは1つにまとめる（しばりがあるときは分ける）
+    // 今の番の人の手として正しいか。g.wait があるときは、7渡しなどで選ぶもの（bomb は数字、ほかは札）
+    legal(g, c) {
+      const w = g.wait, hand = g.hands[g.turn]; if (!c) return w ? w.t === 'stop' : !!g.field; if (!Array.isArray(c) || !c.length || new Set(c).size !== c.length) return false;
+      if (w && w.t === 'bomb') return c.length === w.n && c.every(v => Number.isInteger(v) && v >= 0 && v < 13);
+      if (!c.every(x => hand.includes(x))) return false; return w ? c.length === w.n && (w.t !== 'stop' || c.every(x => this.str(x) === 1)) : this.beats(c, g);
+    },
+    // 今出せる組をすべて。all でなければ、マーク違いは1つにまとめる（縛りがあるときは分ける）
     moves(hand, g, all) {
-      const f = g.field, by = new Map(), js = hand.filter(c => c >= 52), out = []; all = all || g.rule.lock; for (const c of hand) if (c < 52) { const v = this.str(c); by.has(v) ? by.get(v).push(c) : by.set(v, [c]); }
+      const f = g.field, by = new Map(), js = hand.filter(c => c >= 52), out = []; all = all || g.rule.lock || g.rule.geki; for (const c of hand) if (c < 52) { const v = this.str(c); by.has(v) ? by.get(v).push(c) : by.set(v, [c]); }
       if (!(f && f.run)) {
         for (const a of by.values()) for (let b = 1; b < 1 << a.length; b++) { const p = a.filter((c, i) => b >> i & 1); if (!all && p[p.length - 1] !== a[p.length - 1]) continue; for (let j = 0; j <= js.length; j++) if (!f || p.length + j === f.n) out.push([...p, ...js.slice(0, j)]); }
         for (let j = 1; j <= js.length; j++) if (!f || j === f.n) out.push(js.slice(0, j));
@@ -181,38 +202,86 @@
       if (g.rule.run && !(f && !f.run)) for (let s = 0; s < 4; s++) { const at = {}; for (const c of hand) if (c < 52 && (c & 3) === s) at[this.str(c)] = c; for (let n = f ? f.n : 3; n <= (f ? f.n : 13); n++) for (let v = 0; v + n <= 13; v++) { const p = []; for (let i = 0; i < n; i++) if (at[v + i] !== undefined) p.push(at[v + i]); if (p.length > 1 && n - p.length <= js.length) out.push([...p, ...js.slice(0, n - p.length)]); } }
       return out.filter(x => this.beats(x, g));
     },
-    blank: (hands, turn, rule, champ = -1) => ({ hands, rule, champ, fallen: -1, field: null, cards: [], lock: null, back: false, owner: -1, turn, rev: false, passed: [false, false, false, false], out: [], over: false }),
+    // dir＝回る向き、low＝下から決まった人（反則・都落ち）、wait＝7渡しなどで選んでいる途中
+    blank: (hands, turn, rule, champ = -1) => ({ hands, rule, champ, fallen: -1, field: null, cards: [], lock: null, num: false, back: false, owner: -1, turn, dir: 1, rev: false, passed: [false, false, false, false], out: [], low: [], wait: null, over: false }),
     start(r, rule = this.BASE, champ = -1) {
       const n = 52 + rule.joker, d = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [d[i], d[k]] = [d[k], d[i]]; }
       const hands = [[], [], [], []], from = Math.floor(r() * 4); d.forEach((c, i) => hands[(i + from) % 4].push(c)); for (const h of hands) h.sort((a, b) => this.str(a) - this.str(b) || a - b);
       return this.blank(hands, Math.floor(r() * 4), rule, champ);
     },
-    // 今の番の人が出す（null はパス）。何が起きたかを返す
-    apply(g, cards) {
-      const s = g.turn, R = g.rule, ev = { seat: s, cards, rev: false, eight: false, back: false, lock: false, spade: false, fall: -1, clear: false, done: false }, next = i => { do i = (i + 1) % 4; while (!g.hands[i].length); return i; };
-      if (cards) {
-        const k = this.kind(cards, g), old = g.cards, suits = a => a.some(c => c >= 52) ? '' : a.map(c => c & 3).sort().join(); ev.spade = !!g.field && g.field.v === 13;
-        if (R.lock && !g.lock && g.field && suits(cards) && suits(cards) === suits(old)) { g.lock = cards.map(c => c & 3); ev.lock = true; }
-        g.field = k; g.cards = cards; g.owner = s; g.hands[s] = g.hands[s].filter(c => !cards.includes(c));
-        if (R.rev && cards.length >= 4) { g.rev = !g.rev; ev.rev = true; } if (R.back && !k.run && k.v === 8) { g.back = !g.back; ev.back = true; } ev.eight = !!R.eight && !k.run && k.v === 5;
-        if (!g.hands[s].length) { g.out.push(s); ev.done = true; if (R.fall && g.out.length === 1 && g.champ >= 0 && g.champ !== s) { ev.fall = g.fallen = g.champ; g.hands[g.champ] = []; } }
-        if (g.hands.filter(h => h.length).length === 1) { g.out.push(g.hands.findIndex(h => h.length)); if (g.fallen >= 0) g.out.push(g.fallen); g.over = true; return ev; }
-      } else g.passed[s] = true;
-      let to = -1; if (!ev.eight && !ev.spade) for (let k = 1; k <= 4; k++) { const i = (s + k) % 4; if (i === g.owner) break; if (g.hands[i].length && !g.passed[i]) { to = i; break; } }
-      if (to < 0) { ev.clear = true; g.field = g.lock = null; g.back = false; g.cards = []; g.passed = [false, false, false, false]; to = g.hands[g.owner].length ? g.owner : next(g.owner); }
-      g.turn = to; return ev;
+    // 今の番の人の手を進める（null はパス）。何が起きたかを返す
+    // x は友達戦で部屋の主から届くもの：q＝4止めを聞く席、b＝12ボンバーで捨てた札。友達の端末では、ほかの人の札は -1
+    apply(g, cards, x = {}) {
+      const s = g.turn, R = g.rule, live = i => g.hands[i].length > 0, at = k => (s + g.dir * k + 8) % 4;
+      const ev = { seat: s, cards, rev: false, eight: false, back: false, lock: false, spade: false, fall: -1, foul: -1, clear: false, done: false, outs: [], words: [] };
+      const take = (i, l) => { // 友達の端末では、相手の札が見えないので、枚数だけ合わせる
+        const h = g.hands[i].slice(); for (const c of l) { let k = h.indexOf(c); if (k < 0) k = h.indexOf(-1); h.splice(k, 1); } g.hands[i] = h; };
+      const gone = (i, foul) => { // 手札がなくなった人の順位を決める
+        if (live(i) || g.out.includes(i) || g.low.includes(i)) return; ev.outs.push(i); if (i === s) ev.done = true; if (foul) { ev.foul = i; g.low.push(i); return; }
+        g.out.push(i); if (R.fall && g.out.length === 1 && g.champ >= 0 && g.champ !== i && live(g.champ)) { ev.fall = g.fallen = g.champ; g.hands[g.champ] = []; g.low.push(g.champ); }
+      };
+      const over = () => { const l = [0, 1, 2, 3].filter(live); if (l.length > 1) return false; g.out.push(...l, ...g.low.slice().reverse()); g.wait = null; g.over = true; return true; };
+      const go = (clear, skip) => { // 次の番の人へ。誰も出せなければ場を流す
+        let to = -1; if (!clear) for (let k = 1; k <= 4; k++) { const i = at(k); if (i === g.owner) break; if (live(i) && !g.passed[i]) { if (skip-- > 0) continue; to = i; break; } }
+        if (to < 0) { ev.clear = true; g.field = g.lock = null; g.num = g.back = false; g.cards = []; g.passed = [false, false, false, false]; to = g.owner; while (!live(to)) to = (to + g.dir + 4) % 4; }
+        g.turn = to; return ev;
+      };
+      if (g.wait) {
+        const w = g.wait; ev.wait = w.t;
+        if (w.t === 'stop') {
+          if (!cards) { w.seats = w.seats.slice(1); if (w.seats.length) { g.turn = w.seats[0]; return ev; } g.wait = null; return go(true, 0); }
+          take(s, cards); g.cards = cards; g.owner = s; g.wait = null; ev.words.push('4止め'); gone(s); return over() ? ev : go(false, 0);
+        }
+        if (w.t === 'bomb') { ev.lost = x.b || g.hands.map(h => h.filter(c => c >= 0 && c < 52 && cards.includes(this.str(c)))); ev.lost.forEach((l, i) => take(i, l)); for (let k = 0; k < 4; k++) gone(at(k)); }
+        else { take(s, cards); if (w.t === 'give') { g.hands[w.to] = g.hands[w.to].concat(cards); ev.to = w.to; } gone(s); }
+        g.wait = null; return over() ? ev : go(w.clear, w.skip);
+      }
+      if (!cards) { g.passed[s] = true; return go(false, 0); }
+      const k = this.kind(cards, g), f = g.field, old = g.cards, down = this.way(g), suits = a => a.some(c => c >= 52) ? '' : a.map(c => c & 3).sort().join(), storm = this.storm(cards, g), v = k.run ? -1 : k.v;
+      ev.spade = !!f && f.v === 13;
+      if (f && !ev.spade && !storm) { // 縛り
+        const a = !!suits(cards) && suits(cards) === suits(old), b = v >= 0 && v < 13 && v === f.v + (down ? -1 : 1), both = R.geki && a && b, was = [g.lock, g.num];
+        if ((R.lock && a || both) && !g.lock) g.lock = cards.map(c => c & 3); if ((R.num && b || both) && !g.num) g.num = true;
+        if (g.lock !== was[0] || g.num !== was[1]) { ev.lock = true; ev.words.push(both ? '激シバ' : g.lock !== was[0] ? 'マーク縛り' : '数字縛り'); }
+      }
+      const bad = this.foul(cards, g); g.field = k; g.cards = cards; g.owner = s; take(s, cards); let skip = 0, clear = ev.spade;
+      if (ev.spade) ev.words.push('スペ3返し'); if (R.rev && cards.length >= 4) { g.rev = !g.rev; ev.rev = true; ev.words.unshift(g.rev ? '革命' : '革命返し'); }
+      if (R.back && v === 8) { g.back = !g.back; ev.back = true; ev.words.push('Jバック'); } if (R.eight && v === 5) { ev.eight = clear = true; ev.words.push('8切り'); }
+      if (storm && v === 0) { clear = true; ev.words.push('砂嵐'); } if (R.roku && v === 3 && k.n === 2) { clear = true; ev.words.push('ろくろ首'); } if (R.kyu && v === 6 && k.n === 2) { clear = true; ev.words.push('救急車'); }
+      if (R.turn && v === 6) { g.dir = -g.dir; ev.words.push('リバース'); } if (R.skip5 && v === 2) { skip = k.n; ev.words.push('5スキップ'); } if (R.skip13 && v === 10) { skip = k.n; ev.words.push('13スキップ'); }
+      if (!live(s)) { gone(s, bad); if (bad) ev.words.unshift('反則上がり'); return over() ? ev : go(clear, skip); } // 上がったときは、7渡しなどは働かない
+      if (R.revive && v === 1 && old.length) { g.hands[s] = g.hands[s].concat(old); ev.words.push('死者蘇生'); }
+      const t = R.seven && v === 4 ? 'give' : R.ten && v === 7 ? 'drop' : R.bomb && v === 9 ? 'bomb' : '';
+      if (t) { let to = s; do to = (to + g.dir + 4) % 4; while (!live(to)); g.wait = { t, n: t === 'bomb' ? k.n : Math.min(k.n, g.hands[s].length), to, clear, skip }; ev.words.push({ give: '7渡し', drop: '10捨て', bomb: '12ボンバー' }[t]); return ev; }
+      if (ev.eight && R.stop4) { const q = x.q || [1, 2, 3].map(at).filter(i => g.hands[i].filter(c => c >= 0 && this.str(c) === 1).length >= k.n); if (q.length) { ev.q = q; g.wait = { t: 'stop', n: k.n, seats: q }; g.turn = q[0]; return ev; } }
+      return go(clear, skip);
     },
-    pause: (ev, cards) => (cards ? 500 : 250) + (ev.fall >= 0 ? 900 : 0) + (ev.rev ? 900 : ev.eight || ev.back || ev.spade || ev.lock ? 800 : 0), // 画面で見せる時間（ミリ秒）
+    pause: (ev, cards) => (ev.wait ? (cards ? 900 : 150) : cards ? 500 : 250) + (ev.fall >= 0 ? 900 : 0) + (ev.rev ? 900 : ev.words.length ? 800 : 0), // 画面で見せる時間（ミリ秒）
     // 手札の良さ。残りの組が少なく、強い組が多いほど高い
     worth(hand, rev, eight = 1) { const by = {}; for (const c of hand) { const v = this.str(c); by[v] = (by[v] || 0) + 1; } let s = 0; for (const v in by) { const x = +v === 13 ? 1 : (rev ? 12 - v : +v) / 12; s -= 1 - .9 * Math.max(x ** 3, eight && +v === 5 ? .75 : 0); } return s; },
+    spare(g, n) { // 手放すと一番よい札を n 枚。上がれない札は先に手放す
+      let h = g.hands[g.turn].slice(); const o = []; while (o.length < n) { let best = h[0], top = -99; for (const c of h) { const x = this.worth(h.filter(z => z !== c), g.rev, g.rule.eight) + (this.isBan(c, g) && h.length < 6 ? .5 : 0); if (x > top) { top = x; best = c; } } o.push(best); h = h.filter(z => z !== best); } return o;
+    },
+    numbers(g, n) { // 12ボンバーで選ぶ数字。自分のいらない札と、相手が持っていそうな強い札をねらう
+      const h = g.hands[g.turn], now = this.worth(h, g.rev, g.rule.eight), x = v => (g.rev ? 12 - v : v) / 12;
+      return Array.from({ length: 13 }, (_, v) => { const mine = h.filter(c => this.str(c) === v).length; return [v, (this.worth(h.filter(c => this.str(c) !== v), g.rev, g.rule.eight) - now) * 1.5 + (4 - mine) * (x(v) - .5) * .3]; }).sort((a, b) => b[1] - a[1]).slice(0, n).map(a => a[0]);
+    },
+    late(g) { // 時間切れ：パス。最初に出す番なら一番弱い1枚
+      const w = g.wait; if (w) return w.t === 'stop' ? null : w.t === 'bomb' ? this.numbers(g, w.n) : this.spare(g, w.n);
+      return g.field ? null : this.moves(g.hands[g.turn], g).filter(x => x.length === 1).sort((a, b) => (this.str(a[0]) - this.str(b[0])) * (this.way(g) ? -1 : 1))[0];
+    },
     choose(r, g, sk = 1) {
-      const s = g.turn, hand = g.hands[s], list = this.moves(hand, g); if (!list.length) return null;
+      const s = g.turn, hand = g.hands[s], w = g.wait;
+      if (w) { if (w.t === 'stop') { const l = hand.filter(c => this.str(c) === 1).slice(0, w.n); return hand.length === w.n || r() < .3 + .4 * sk ? l : null; } return w.t === 'bomb' ? this.numbers(g, w.n) : this.spare(g, w.n); }
+      const every = this.moves(hand, g), list = every.filter(c => c.length < hand.length || !this.foul(c, g)); if (!list.length) return g.field || !every.length ? null : every[0]; // 反則上がりは、ほかに出せる札がないときだけ
       if (r() > .5 + .5 * sk) return g.field && r() < .3 ? null : list[Math.floor(r() * list.length)]; // 弱い相手は、ときどき適当に出す
       const R = g.rule, down = this.way(g), now = this.worth(hand, g.rev, R.eight), foes = g.hands.filter((h, i) => i !== s && h.length).map(h => h.length), near = Math.min(...foes); let best = null, top = -9;
       for (const c of list) {
         const rest = hand.filter(x => !c.includes(x)); if (!rest.length) return c;
         const rev = R.rev && c.length >= 4 ? !g.rev : g.rev, k = this.kind(c, g), x = k.v === 13 ? 1 : (down ? 12 - k.v : k.v) / 12, groups = new Set(rest.map(this.str)).size;
         let v = this.worth(rest, rev, R.eight) - now + .04 * c.length; if (groups === 1 && (x > .9 || (R.eight && !k.run && k.v === 5))) v += 2; // 次で上がれるなら、強い札で場を取る
+        if (R.ban && rest.every(z => this.isBan(z, g))) v -= 3; // 上がれない札だけを残さない
+        if (!k.run && (R.seven && k.v === 4 || R.ten && k.v === 7)) v += .5 * c.length;
         if (!g.field && near <= 2 && c.length <= near && x < .7) v -= .5; if (v > top) { top = v; best = c; }
       }
       return g.field && top < (near <= 3 || hand.length <= 5 ? .02 : .22) ? null : best;

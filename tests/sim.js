@@ -85,9 +85,38 @@ const D = require('../engine.js').daifugo;
   assert(ok([c('3')], [J1], false, on('spade'))); assert(!ok([c('3', 1)], [J1], false, on('spade'))); x = g([[J1, c('4')], [c('3'), c('9')], [c('5')], [c('6')]], on('spade')); D.apply(x, [J1]); e = D.apply(x, [c('3')]); assert(e.spade && e.clear && x.turn === 1);
   // 都落ち：前の大富豪は、ほかの人が先に上がると最下位
   x = g([[c('K')], [c('3'), c('4')], [c('3', 1), c('A', 1)], [c('3', 2), c('4', 2)]], on('fall'), 0, 2); e = D.apply(x, [c('K')]); assert(e.fall === 2 && !x.hands[2].length); D.apply(x, null); D.apply(x, null); assert(x.turn === 1); D.apply(x, [c('3')]); D.apply(x, [c('4', 2)]); D.apply(x, null); D.apply(x, [c('3', 2)]); assert.deepStrictEqual(x.out, [0, 3, 1, 2]);
-  // どの組み合わせでも、最後まで進むか
-  const r = rng(5); let longest = 0; for (let n = 0; n < 1500; n++) { const rule = { joker: n % 3 }; D.RULES.forEach(([k]) => rule[k] = r() < .5 ? 1 : 0); const y = D.start(r, rule, n % 5 - 1); let turns = 0; while (!y.over) { const a = D.choose(r, y, r()); assert(a ? D.beats(a, y) && a.every(z => y.hands[y.turn].includes(z)) : y.field); D.apply(y, a); assert(++turns < 400); } longest = Math.max(longest, turns); assert.deepStrictEqual([...y.out].sort(), [0, 1, 2, 3]); }
-  console.log('大富豪のルール：OK（切り替え1500戦、最長' + longest + '手）');
+  // 数字縛り・激シバ
+  x = g([[c('4'), c('3')], [c('5', 1), c('K')], [c('6', 2), c('9'), J1], [c('A'), c('6', 3)]], on('num')); D.apply(x, [c('4')]); e = D.apply(x, [c('5', 1)]); assert(e.lock && x.num && D.beats([c('6', 2)], x) && !D.beats([c('9')], x) && D.beats([J1], x));
+  x = g([[c('4'), c('3')], [c('5', 1), c('5')], [c('6'), c('6', 2)], [c('A'), c('K')]], on('geki')); D.apply(x, [c('4')]); e = D.apply(x, [c('5', 1)]); assert(!e.lock); x = g([[c('4'), c('3')], [c('5', 1), c('5')], [c('6'), c('6', 2), c('7')], [c('A'), c('K')]], on('geki')); D.apply(x, [c('4')]); e = D.apply(x, [c('5')]); assert(e.words[0] === '激シバ' && D.beats([c('6')], x) && !D.beats([c('6', 2)], x) && !D.beats([c('7')], x));
+  // 7渡し・10捨て：出した枚数だけ選ぶ。それで手札がなくなれば上がり
+  x = g([[c('7'), c('7', 1), c('3'), c('4'), c('5')], [c('K')], [c('K', 1)], [c('K', 2)]], on('seven')); e = D.apply(x, [c('7'), c('7', 1)]); assert(x.wait.t === 'give' && x.wait.n === 2 && x.turn === 0 && !D.legal(x, [c('3')]) && !D.legal(x, null) && D.legal(x, [c('3'), c('4')])); D.apply(x, [c('3'), c('4')]); assert(x.hands[1].length === 3 && x.hands[0].length === 1 && x.turn === 1);
+  x = g([[c('10'), c('3')], [c('K')], [c('K', 1)], [c('K', 2)]], on('ten')); D.apply(x, [c('10')]); e = D.apply(x, [c('3')]); assert(e.done && x.out[0] === 0 && x.turn === 1);
+  // 12ボンバー：全員が捨てる。なくなった人は、出した人から順に上がる
+  x = g([[c('Q'), c('3'), c('9')], [c('9', 1), c('4')], [c('9', 2)], [c('9', 3), J1]], on('bomb')); D.apply(x, [c('Q')]); assert(D.legal(x, [6]) && !D.legal(x, [6, 7]) && !D.legal(x, [13])); e = D.apply(x, [6]); assert.deepStrictEqual([x.hands.map(h => h.length), x.out, x.turn], [[1, 1, 0, 1], [2], 1]);
+  // 禁止上がり：下から順位が決まる。効果で手札がなくなったときは反則にならない
+  x = g([[c('2')], [c('4'), c('5')], [c('6')], [c('7'), c('9')]], { ...D.BASE, ban: 7 }); e = D.apply(x, [c('2')]); assert(e.foul === 0 && x.low[0] === 0); for (const a of [null, null, null]) e = D.apply(x, a); assert(e.clear && x.turn === 1); D.apply(x, [c('4')]); D.apply(x, [c('6')]); D.apply(x, [c('7')]); D.apply(x, null); D.apply(x, [c('9')]); assert.deepStrictEqual(x.out, [2, 3, 1, 0]);
+  assert(D.foul([J1], { rule: { ban: 1 } }) && D.foul([c('8')], { rule: { ban: 8 } }) && D.foul([c('J', 2)], { rule: { ban: 16 } }) && D.foul([c('3')], { rule: { ban: 32 } }) && !D.foul([c('3', 1)], { rule: { ban: 32 } }) && !D.foul([c('2')], { rule: { ban: 0 } }));
+  // 追加ルール
+  const four4 = () => [[c('5'), c('5', 1), c('9'), c('9', 1), c('6'), c('6', 1), c('K'), c('A')], [c('K', 1), c('A', 1)], [c('K', 2), c('A', 2)], [c('K', 3), c('A', 3)]];
+  x = g(four4(), on('skip5')); D.apply(x, [c('5')]); assert(x.turn === 2); x = g(four4(), on('skip5')); D.apply(x, [c('5'), c('5', 1)]); assert(x.turn === 3); x = g(four4(), on('skip13')); D.apply(x, [c('K')]); assert(x.turn === 2); x = g(four4(), on('turn')); D.apply(x, [c('9')]); assert(x.turn === 3);
+  x = g(four4(), on('roku')); e = D.apply(x, [c('6'), c('6', 1)]); assert(e.clear && x.turn === 0); x = g(four4(), on('kyu')); e = D.apply(x, [c('9'), c('9', 1)]); assert(e.clear && x.turn === 0);
+  const san = [c('3'), c('3', 1), c('3', 2)]; x = g([[c('A'), c('A', 1), c('A', 2), c('4')], [...san, c('5')], [c('6')], [c('7')]], on('suna')); D.apply(x, [c('A'), c('A', 1), c('A', 2)]); e = D.apply(x, san); assert(e.clear && x.turn === 1);
+  x = g([[c('8'), c('3')], [c('5'), c('K')], [c('4'), c('9')], [c('6')]], on('stop4')); e = D.apply(x, [c('8')]); assert(!e.clear && x.turn === 2 && x.wait.t === 'stop' && D.legal(x, null) && !D.legal(x, [c('9')])); D.apply(x, [c('4')]); assert(x.turn === 3 && x.owner === 2 && x.field.v === 5); x = g([[c('8'), c('3')], [c('5'), c('K')], [c('4'), c('9')], [c('6')]], on('stop4')); D.apply(x, [c('8')]); e = D.apply(x, null); assert(e.clear && x.turn === 0);
+  x = g([[c('3'), c('9')], [c('4'), c('K')], [c('5')], [c('6')]], on('revive')); D.apply(x, [c('3')]); D.apply(x, [c('4')]); assert(x.hands[1].includes(c('3')) && x.hands[1].length === 2);
+  // 設定の送り方：短くしても元に戻る。知らないものは初期値
+  for (let i = 0; i < 200; i++) { const z = { joker: i % 3, ban: i % 64 }; D.RULES.forEach(([k], j) => z[k] = (i * 7919 >> j % 13) & 1); assert.deepStrictEqual(D.clean(JSON.parse(JSON.stringify(D.pack(z)))), D.clean(z)); } assert.deepStrictEqual(D.clean(null), D.clean(D.ROOM)); assert(D.clean({ ban: 'x', joker: 9 }).ban === 7);
+  // どの組み合わせでも最後まで進み、ほかの人の札が見えない友達の端末（3人分）でも同じ順位になるか
+  const r = rng(5); let longest = 0, fouls = 0, sum = 0, big = 0; for (let n = 0; n < 1500; n++) {
+    let rule = { ...D.ROOM, joker: n % 3, ban: n % 64 }; if (n % 3) D.RULES.forEach(([k]) => rule[k] = r() < .5 ? 1 : 0); const y = D.start(r, D.clean(rule), n % 5 - 1); let turns = 0;
+    const see = [1, 2, 3].map(m => ({ m, g: D.blank([0, 1, 2, 3].map(i => i ? Array(y.hands[(i + m) % 4].length).fill(-1) : y.hands[m].slice()), (y.turn - m + 4) % 4, y.rule, y.champ < 0 ? -1 : (y.champ - m + 4) % 4) }));
+    while (!y.over) {
+      const w = y.wait, from = y.turn, a = r() < .05 ? D.late(y) || (y.wait || y.field ? null : D.choose(r, y)) : D.choose(r, y, r()); assert(D.legal(y, a)); const e = D.apply(y, a); if (e.foul >= 0) fouls++; if (e.lost) big = Math.max(big, JSON.stringify(e.lost).length);
+      for (const { m, g: v } of see) { const at = i => (i - m + 4) % 4, back = i => (i + m) % 4, hide = w && w.t === 'give' && from !== m && w.to !== m; assert(v.turn === at(from)); const e2 = D.apply(v, hide ? Array(a.length).fill(-1) : a, { q: e.q ? e.q.map(at) : [], b: e.lost && [0, 1, 2, 3].map(i => e.lost[back(i)]) }); assert.deepStrictEqual([v.hands.map(h => h.length), v.hands[0].slice().sort(), v.out, v.field, v.over, e2.words], [[0, 1, 2, 3].map(i => y.hands[back(i)].length), y.hands[m].slice().sort(), y.out.map(at), y.field, y.over, e.words]); }
+      assert(++turns < 600);
+    } longest = Math.max(longest, turns); sum += turns; assert.deepStrictEqual([...y.out].sort(), [0, 1, 2, 3]);
+  }
+  console.log(`大富豪のルール：OK（切り替え1500戦、平均${(sum / 1500).toFixed(0)}手、最長${longest}手、反則上がり${fouls}回、捨て札の最大${big}文字）`);
+  for (const sk of [.25, .6, 1]) { const q = rng(9), pos = [0, 0, 0, 0]; let bad = 0; for (let n = 0; n < 1500; n++) { const y = D.start(q, D.clean(null)); while (!y.over) { const e = D.apply(y, D.choose(q, y, y.turn ? sk : 1)); if (e.foul >= 0) bad++; } pos[y.out.indexOf(0)]++; } console.log(`部屋の初期ルール　よく考える 対 強さ${sk}：順位 ${pos.map(v => (v / 15).toFixed(0) + '%').join(' ')}　反則 ${(bad / 15).toFixed(0)}%`); }
 }
 function daifugo(name, f, sk = 1, N = 3000) { // f が自分の出し方。相手3人の強さは sk
   const r = rng(17), place = [0, 0, 0, 0]; let sum = 0, turns = 0, revs = 0, stuck = 0;
