@@ -24,6 +24,9 @@
     raise: () => kit[2].slice(0, 3).forEach((f, i) => tone(f, .16, { at: i * .07, type: kit[0], vol: loud[kit[0]] * 1.1 })),
     roll: () => { for (let i = 0; i < 12; i++) tone(150, .05, { at: i * .07, noise: 1, vol: .1 + i * .012 }); },
     whoosh: () => tone(500, .18, { noise: 1, to: 2600, vol: .16 }), tick: hot => tone(hot ? 1250 : 850, .035, { type: 'square', vol: .05 }),
+    cut: () => tone(5200, .2, { noise: 1, to: 300, vol: .3 }), blast: () => { tone(700, .45, { noise: 1, to: 60, vol: .3 }); tone(120, .4, { to: 40, type: 'sine', vol: .25 }); },
+    turn: () => { tone(110, .7, { to: 440, type: 'sine', vol: .2 }); tone(300, .6, { noise: 1, to: 3200, vol: .14 }); },
+    crown: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, .3 + i * .05, { at: i * .08, vol: .12 })), fall: () => [392, 330, 262].forEach((f, i) => tone(f, .28, { at: i * .16, vol: .11 })),
     boom: () => { tone(900, .9, { noise: 1, to: 50, vol: .5 }); tone(110, .7, { to: 30, type: 'sine', vol: .4 }); },
     buy: () => { tone(440, .08); tone(660, .12, { at: .06 }); }, sell: () => { tone(660, .08); tone(440, .12, { at: .06 }); }, close: () => { tone(880, .07); tone(1175, .16, { at: .06 }); },
     win: () => kit[2].forEach((f, i) => tone(f, .28, { at: i * .1, type: kit[0], vol: loud[kit[0]] })), lose: () => [330, 277, 220].forEach((f, i) => tone(f, .3, { at: i * .15, vol: .12 }))
@@ -38,6 +41,48 @@
     setTimeout(() => e.remove(), 900);
   }
   function flash(color) { const e = document.createElement('div'); e.className = 'flash'; e.style.background = color; document.body.append(e); anim(e, [{ opacity: .45 }, { opacity: 0 }], { duration: 320, fill: 'forwards' }); setTimeout(() => e.remove(), calm ? 60 : 320); }
+  // ---- 大富豪の演出。画面の上に重ねるだけで、押す操作はじゃましない ----
+  const LIME = '#c6f135', CORAL = '#ff8a7a', WHITE = '#f7f7f2';
+  function over(host, ms) { // host と同じ場所に重ねる入れ物。host がなければ画面全体
+    const e = document.createElement('div'), b = host ? host.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight }; e.className = 'fx';
+    Object.assign(e.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' }); document.body.append(e); setTimeout(() => e.remove(), ms); return e;
+  }
+  function bit(box, cls, css, k, o) { const e = document.createElement('i'); e.className = cls; Object.assign(e.style, css); box.append(e); anim(e, k, { easing: 'ease-out', fill: 'both', ...o }); return e; }
+  function rays(box, n, far, colors, ms = 600) { // 真ん中から四方へ散る
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * .4, d = far * (.6 + Math.random() * .5); bit(box, 'dot', { background: colors[i % colors.length] }, [{ transform: 'translate(0,0) scale(1.4)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d}px) scale(.4)`, opacity: 0 }], { duration: ms * (.7 + Math.random() * .3) }); }
+  }
+  const ring = (box, color, delay = 0) => bit(box, 'ring', { borderColor: color }, [{ transform: 'scale(.2)', opacity: 1 }, { transform: 'scale(2.6)', opacity: 0 }], { duration: 560, delay });
+  const slash = (box, color) => [-1, 1].forEach((d, i) => bit(box, 'slash', { background: i ? color : WHITE, marginTop: d * 5 + 'px' }, [{ transform: 'rotate(-24deg) translateX(-110%)' }, { transform: 'rotate(-24deg) translateX(0)', offset: .4 }, { transform: 'rotate(-24deg) translateX(110%)' }], { duration: 420, delay: i * 50 }));
+  const cards = (box, n, k, o) => { for (let i = 0; i < Math.min(n, 4); i++) bit(box, 'back', {}, k(i), { ...o, delay: i * 70 }); };
+  const ROLE = {
+    革命: f => { const e = over(null, 950); [[LIME, -1], [CORAL, 1]].forEach(([c, d], i) => bit(e, 'band', { background: c, top: i ? '50%' : '0' }, [{ transform: `translateX(${d * 110}%)` }, { transform: 'translateX(0)', offset: .3 }, { transform: 'translateX(0)', offset: .55 }, { transform: `translateX(${-d * 110}%)` }], { duration: 850 })); S.turn(); shake(f, 12); },
+    縛り: f => { bit(over(f, 800), 'lockin', {}, [{ transform: 'scale(1.25)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: .3 }, { transform: 'scale(1)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 0 }], { duration: 750 }); S.close(); },
+    '8切り': f => { slash(over(f, 520), LIME); S.cut(); shake(f, 6); }, スペ3返し: f => { slash(over(f, 520), CORAL); S.cut(); shake(f, 10); },
+    Jバック: f => { for (const c of f.querySelectorAll('.pile .cd')) anim(c, [{ transform: 'rotate(0)' }, { transform: 'rotate(-360deg)' }], { duration: 480, delay: 120, easing: 'ease-out' }); ring(over(f, 620), CORAL); S.whoosh(); },
+    '10捨て': f => { ring(over(f, 620), WHITE); S.whoosh(); }, '7渡し': f => { ring(over(f, 620), LIME); S.whoosh(); },
+    '12ボンバー': f => { const e = over(f, 760); ring(e, CORAL); ring(e, WHITE, 90); rays(e, 14, 150, [CORAL, WHITE, LIME]); S.blast(); shake(f, 12); },
+    反則上がり: f => { flash(CORAL); S.fall(); shake(f, 12); }
+  };
+  ROLE.革命返し = ROLE.革命; ROLE.激シバ = ROLE.マーク縛り = ROLE.数字縛り = ROLE.縛り; ROLE.ろくろ首 = ROLE.救急車 = ROLE.砂嵐 = ROLE['4止め'] = ROLE['8切り']; ROLE['5スキップ'] = ROLE['13スキップ'] = ROLE.リバース = ROLE.死者蘇生 = ROLE['10捨て'];
+  function role(word, felt) { if (ROLE[word]) ROLE[word](felt); else S.raise(); }
+  function pass(from, to, n) { // 7渡し：渡した人から、もらった人へ札が飛ぶ
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), x = q => q.left + q.width / 2 - innerWidth / 2, y = q => q.top + q.height / 2 - innerHeight / 2;
+    cards(over(null, 900), n, i => [{ transform: `translate(${x(a)}px,${y(a)}px) scale(.8)`, opacity: 0 }, { transform: `translate(${x(a)}px,${y(a)}px) scale(1)`, opacity: 1, offset: .15 }, { transform: `translate(${x(b) + i * 8}px,${y(b)}px) scale(.8) rotate(200deg)`, opacity: 1, offset: .85 }, { transform: `translate(${x(b) + i * 8}px,${y(b)}px) scale(.6) rotate(200deg)`, opacity: 0 }], { duration: 620 });
+  }
+  function drop(from, n) { // 10捨て・12ボンバー：札が下へ落ちて消える
+    const a = from.getBoundingClientRect(), x = a.left + a.width / 2 - innerWidth / 2, y = a.top + a.height / 2 - innerHeight / 2;
+    cards(over(null, 900), n, i => [{ transform: `translate(${x + i * 14}px,${y}px)`, opacity: 1 }, { transform: `translate(${x + i * 26 - 30}px,${y + 170}px) rotate(${i % 2 ? 120 : -120}deg)`, opacity: 0 }], { duration: 560, easing: 'ease-in' });
+  }
+  function goal(p, name) { // 上がったとき：1位は王冠と紙吹雪、2位は小さめ、3位と4位は静かに落ちる
+    const ms = p ? 1300 : 2000, e = over(null, ms), t = document.createElement('div'); e.classList.add('goal', 'g' + p); t.className = 'gt';
+    t.innerHTML = (p ? '' : '<svg viewBox="0 0 100 60" aria-hidden="true"><path d="M6 56V14l24 20L50 4l20 30 24-20v42z" fill="#0d0d0f"/></svg>') + `<b>${name}</b>`; e.append(t);
+    if (p < 2) { anim(t, [{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.12)', opacity: 1, offset: .6 }, { transform: 'scale(1)', opacity: 1 }], { duration: 420, easing: 'ease-out' }); }
+    else anim(t, [{ transform: 'translateY(-60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'ease-in' });
+    if (p === 0) { const s = t.querySelector('svg'); anim(s, [{ transform: 'translateY(-300px) rotate(-30deg)' }, { transform: 'translateY(8px) rotate(4deg)', offset: .7 }, { transform: 'none' }], { duration: 620, delay: 200, fill: 'backwards', easing: 'ease-in' }); flash(LIME); S.crown(); buzz([40, 60, 40, 60, 120]);
+      for (let i = 0; i < 36; i++) { const x = (Math.random() - .5) * innerWidth; bit(e, 'paper', { background: ['#0d0d0f', WHITE, CORAL][i % 3], left: `calc(50% + ${x}px)` }, [{ transform: 'translateY(-20px) rotate(0)' }, { transform: `translateY(${innerHeight + 40}px) rotate(${360 + Math.random() * 540}deg)` }], { duration: 1100 + Math.random() * 800, delay: Math.random() * 500, easing: 'linear' }); } }
+    else if (p === 1) { rays(e, 16, 190, [LIME, WHITE], 900); S.raise(); buzz(60); } else { S.fall(); buzz(80); }
+    anim(e, [{ opacity: 1 }, { opacity: 1, offset: .88 }, { opacity: 0 }], { duration: ms, fill: 'forwards' }); return ms;
+  }
   const bomb = '<svg viewBox="0 0 100 110" aria-hidden="true"><path d="M58 28q4-20 22-16" fill="none" stroke="#f2f2f2" stroke-width="5" stroke-linecap="round"/><circle cx="82" cy="12" r="8" fill="#ff8a7a" class="spark"/><rect x="42" y="22" width="24" height="14" rx="3" fill="#f2f2f2"/><circle cx="50" cy="68" r="38" fill="#28282e" stroke="#f2f2f2" stroke-width="5"/><path d="M28 60q4-14 17-18" fill="none" stroke="#a8a8b0" stroke-width="5" stroke-linecap="round"/></svg>';
   // 音の準備。ブラウザは、画面を一度押すまで音を止めていることが多い
   function wake() { const A = root.AudioContext || root.webkitAudioContext; if (!ctx && A) ctx = new A({ latencyHint: 'balanced' }); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; }
@@ -48,5 +93,5 @@
     if (b.disabled || b.getAttribute('aria-disabled') === 'true') { S.off(); shake(b, 4); return; }
     buzz(12); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130);
   }, true);
-  root.FX = { audio: () => ctx, wake, out, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, bomb, calm, mute: v => { muted = v; } };
+  root.FX = { audio: () => ctx, wake, out, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, role, pass, drop, goal, bomb, calm, mute: v => { muted = v; } };
 })(window);

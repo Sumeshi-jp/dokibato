@@ -387,19 +387,19 @@
     if (play) { S.flip(); did(who, ''); dfLook(cards); $('.pile').classList.toggle('mine', !s); for (const c of $('.pile').children) FX.anim(c, [{ transform: `translateY(${s ? -90 : 90}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' }); }
     else if (!w) { did(who, word); S.say(); }
     else if (cards) {
-      dfLook(pile); if (w.t === 'give') { did(who, `${cards.length}枚渡した`); did(dfAt[w.to], `${cards.length}枚もらった`); if (!w.to) m.got = cards; S.flip(); }
-      else if (w.t === 'drop') { did(who, `${cards.length}枚捨てた`); S.flip(); } else { FX.burst(cards.map(v => O.RANK[(v + 1) % 13]).join('・') + 'を捨てる'); S.raise(); e.lost.forEach((l, i) => { if (l.length) did(dfAt[i], `${l.length}枚捨てた`); }); }
+      dfLook(pile); if (w.t === 'give') { did(who, `${cards.length}枚渡した`); did(dfAt[w.to], `${cards.length}枚もらった`); if (!w.to) m.got = cards; S.flip(); if (!late()) FX.pass($(`.seat.${who}`), $(`.seat.${dfAt[w.to]}`), cards.length); }
+      else if (w.t === 'drop') { did(who, `${cards.length}枚捨てた`); S.flip(); if (!late()) FX.drop($(`.seat.${who}`), cards.length); } else { FX.burst(cards.map(v => O.RANK[(v + 1) % 13]).join('・') + 'を捨てる'); S.cut(); e.lost.forEach((l, i) => { if (l.length) { did(dfAt[i], `${l.length}枚捨てた`); if (!late()) FX.drop($(`.seat.${dfAt[i]}`), l.length); } }); }
     }
     if (!s || m.got || e.lost || e.rev || e.back) dfHand();
-    if (e.words.length) FX.burst(e.words.slice(0, 2).join(' '), e.rev ? 'up' : e.foul >= 0 ? 'down' : undefined); if (e.rev) { S.raise(); FX.shake($('.pile')); }
+    if (e.words.length) FX.burst(e.words.slice(0, 2).join(' '), e.rev ? 'rev' : e.foul >= 0 ? 'down' : undefined); if (e.words.length && !late()) e.words.slice(0, 2).forEach((k, i) => later(i * 160, () => FX.role(k, $('.felt'))));
     if (e.fall >= 0) { did(dfAt[e.fall], '都落ち'); if (!e.fall) dfHand(); later(wait - 850, () => FX.burst('都落ち', 'down')); }
-    for (const i of e.outs) did(dfAt[i], e.foul === i ? '反則上がり' : `${g.out.indexOf(i) + 1}位`); if (e.outs.includes(0) && !m.friend) return later(wait, dfEnd); if (g.over) return later(wait + 400, dfEnd);
+    for (const i of e.outs) { did(dfAt[i], e.foul === i ? '反則上がり' : `${g.out.indexOf(i) + 1}位`); if (i && e.foul !== i) { FX.pop($(`.seat.${dfAt[i]}`), 1.08); S.close(); } } if (e.outs.includes(0) && !m.friend) return later(wait, dfEnd); if (g.over) return later(wait + 400, dfEnd);
     if (e.clear) return later(wait + 350, () => { dfLook(); dfHand(); app.querySelectorAll('.did').forEach(x => { const i = dfAt.indexOf([...x.closest('.seat').classList].find(c => dfAt.includes(c))); if (!g.out.includes(i) && !g.low.includes(i)) x.textContent = ''; }); later(250, dfTurn); });
     later(wait, dfTurn);
   }
   function dfEnd() { // 自分の順位が決まったら、残りの人の順位は裏で進めて決める
     const g = m.g; bjMark(''); while (!g.over) D.apply(g, D.choose(r, g, g.turn ? m.foes[g.turn - 1].sk : 1)); const p = g.out.indexOf(0), names = [myName(), ...m.foes.map(x => x.name)];
-    did('me', `${p + 1}位`); S.say(); later(700, () => { FX.burst(D.NAMES[p], p < 2 ? 'up' : 'down'); later(1200, () => (m.friend ? frEnd : finish)(D.PAY[p], D.NAMES[p], g.out.map((s, i) => `<div class="cmp trio ${s ? '' : 'win'}"><span>${names[s]}</span><b>${D.NAMES[i]}</b></div>`).join(''))); });
+    did('me', `${p + 1}位`); S.say(); later(700, () => { const ms = FX.goal(p, D.NAMES[p]); later(ms - 60, () => (m.friend ? frEnd : finish)(D.PAY[p], D.NAMES[p], g.out.map((s, i) => `<div class="cmp trio ${s ? '' : 'win'}"><span>${names[s]}</span><b>${D.NAMES[i]}</b></div>`).join(''))); });
   }
 
   // ---- 友達と遊ぶ（レートなし）。部屋と札の進行は friend.js ----

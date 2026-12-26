@@ -2,8 +2,8 @@
 (function (root) {
   'use strict';
   const SAME = {}; // 専用の曲がないゲームは { ゲーム: 借りる曲 } と書く
-  const RATE = [1, 1.05, 1.1], VOL = .4; // ピンチのとき（1・2）は少し速くなる
-  const el = new Audio(); el.loop = true; el.preload = 'auto'; el.preservesPitch = el.webkitPreservesPitch = false; // 音の高さを保ったまま速くすると、音がざらつく
+  const VOL = [.4, .45, .5]; // ピンチのとき（1・2）は少し大きくなる。曲の速さは変えない（切り替えた瞬間に音が途切れることがある）
+  const el = new Audio(); el.loop = true; el.preload = 'auto';
   let on = true, name = null, now = null, got = null, hot = 0, gain = null, ready = false, timer = 0, last = -1, still = 0; const files = {};
   const fade = (v, sec) => { if (gain) gain.gain.setTargetAtTime(v, gain.context.currentTime, sec / 3); };
   const wanted = () => on && !document.hidden ? name : null;
@@ -17,7 +17,7 @@
     if (!broken[n]) { got = want; el.src = `music/${n}.mp3`; return start(); }
     file(n).then(url => { if (now !== want || got === want || wanted() !== want) return; got = want; el.src = url; start(); }).catch(() => { /* 下の見張りがもう一度試す */ });
   }
-  function start() { const c = gain.context; if (c.state !== 'running') c.resume().catch(() => {}); el.defaultPlaybackRate = el.playbackRate = RATE[hot]; if (el.paused) el.play().catch(() => {}); fade(VOL, 1); }
+  function start() { const c = gain.context; if (c.state !== 'running') c.resume().catch(() => {}); if (el.paused) el.play().catch(() => {}); fade(VOL[hot], 1); }
   // 見張り。流れているはずなのに止まっていたら、鳴らし直す
   setInterval(() => {
     const want = wanted(); if (!ready || !want) { last = -1; still = 0; return; } if (want !== now || got !== want) return sync();
@@ -33,7 +33,7 @@
   document.addEventListener('visibilitychange', sync);
   root.BGM = {
     play(n) { if (n === name) return; name = n; hot = 0; if (on) open(); sync(); }, on(v) { on = v; if (v && name) open(); sync(); },
-    heat(h) { if (h === hot) return; hot = h; if (now === name) el.playbackRate = RATE[h]; },
-    state: () => ({ on, name, now, hot, playing: !el.paused, at: el.currentTime, rate: el.playbackRate, vol: gain ? gain.gain.value : 0, err: el.error && el.error.message })
+    heat(h) { if (h === hot) return; hot = h; if (now === name && !el.paused) fade(VOL[h], 1.5); },
+    state: () => ({ on, name, now, hot, playing: !el.paused, at: el.currentTime, vol: gain ? gain.gain.value : 0, err: el.error && el.error.message })
   };
 })(window);
