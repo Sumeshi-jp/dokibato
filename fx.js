@@ -36,7 +36,7 @@
   const bomb = '<svg viewBox="0 0 100 110" aria-hidden="true"><path d="M58 28q4-20 22-16" fill="none" stroke="#f2f2f2" stroke-width="5" stroke-linecap="round"/><circle cx="82" cy="12" r="8" fill="#ff8a7a" class="spark"/><rect x="42" y="22" width="24" height="14" rx="3" fill="#f2f2f2"/><circle cx="50" cy="68" r="38" fill="#28282e" stroke="#f2f2f2" stroke-width="5"/><path d="M28 60q4-14 17-18" fill="none" stroke="#a8a8b0" stroke-width="5" stroke-linecap="round"/></svg>';
   // 押した瞬間に必ず反応する
   document.addEventListener('pointerdown', e => {
-    if (!ctx && (root.AudioContext || root.webkitAudioContext)) ctx = new (root.AudioContext || root.webkitAudioContext)(); if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (!ctx && (root.AudioContext || root.webkitAudioContext)) ctx = new (root.AudioContext || root.webkitAudioContext)(); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
     const b = e.target.closest && e.target.closest('button'); if (!b) return;
     if (b.disabled || b.getAttribute('aria-disabled') === 'true') { S.off(); shake(b, 4); return; }
     buzz(12); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130);

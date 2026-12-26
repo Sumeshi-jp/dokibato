@@ -8,12 +8,16 @@ const RateNet = (function () {
   const use = location.hostname !== '127.0.0.1' || new URLSearchParams(location.search).has('net');
   let ready = null, timer = null, sent = '', last = 0;
   const above = {}, seen = {}, cache = {};
+  // 匿名ログイン。友達と遊ぶ部屋（friend.js）と同じアカウントを使う。?who= は、1台で何人分も試すテスト用
+  const who = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('who'); let login = null;
+  const account = () => login = login || (async () => {
+    const [a, u] = await Promise.all(['app', 'auth'].map(n => import(`${SDK}${n}.js`))), app = who ? a.initializeApp(CONFIG, who) : a.initializeApp(CONFIG), auth = u.getAuth(app); await auth.authStateReady();
+    return { app, user: auth.currentUser || (await u.signInAnonymously(auth)).user };
+  })().catch(e => { login = null; throw e; });
   function connect() {
     if (!use) return Promise.reject(new Error('off'));
     return ready = ready || (async () => {
-      const [a, u, f] = await Promise.all(['app', 'auth', 'firestore-lite'].map(n => import(`${SDK}${n}.js`)));
-      const app = a.initializeApp(CONFIG), auth = u.getAuth(app); await auth.authStateReady();
-      const user = auth.currentUser || (await u.signInAnonymously(auth)).user, db = f.getFirestore(app);
+      const [{ app, user }, f] = await Promise.all([account(), import(`${SDK}firestore-lite.js`)]), db = f.getFirestore(app);
       return { f, uid: user.uid, db, all: f.collection(db, 'players') };
     })().catch(e => { ready = null; throw e; });
   }
@@ -37,5 +41,5 @@ const RateNet = (function () {
     const [top, up, down] = await Promise.all([get(orderBy(game, 'desc'), limit(31)), get(where(game, '>', rate), orderBy(game), limit(4)), get(where(game, '<=', rate), orderBy(game, 'desc'), limit(4))]);
     await count(game, rate); return (cache[key] = { at: Date.now(), v: { top, up, down } }).v;
   }
-  return { push, count, around, above: game => above[game] || 0 };
+  return { account, push, count, around, above: game => above[game] || 0 };
 })();
