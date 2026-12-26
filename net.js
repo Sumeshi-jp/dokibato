@@ -44,7 +44,7 @@ const RateNet = (function () {
   // 運営ダッシュボード（people.html）用。名前は「決めたかどうか」だけを返す。読み取り回数を抑えるため、最近開いた1000人まで
   async function everyone() {
     const c = await connect(), { query, orderBy, limit, getDocs, getCount } = c.f, [all, docs] = await Promise.all([getCount(c.all), getDocs(query(c.all, orderBy('at', 'desc'), limit(1000)))]);
-    return { all: all.data().count, list: docs.docs.map(d => { const x = d.data(), rec = Array.isArray(x.rec) ? x.rec.map(int) : []; return { named: !!x.name, at: x.at && x.at.toMillis ? x.at.toMillis() : 0, games: GAMES.map((g, i) => ({ n: (rec[i * 2] || 0) + (rec[i * 2 + 1] || 0), rate: int(x[g]) })) }; }) };
+    return { me: c.uid, all: all.data().count, list: docs.docs.map(d => { const x = d.data(), rec = Array.isArray(x.rec) ? x.rec.map(int) : []; return { id: d.id, named: !!x.name, at: x.at && x.at.toMillis ? x.at.toMillis() : 0, games: GAMES.map((g, i) => ({ n: (rec[i * 2] || 0) + (rec[i * 2 + 1] || 0), rate: int(x[g]) })) }; }) };
   }
   return { account, push, count, around, everyone, above: game => above[game] || 0 };
 })();
