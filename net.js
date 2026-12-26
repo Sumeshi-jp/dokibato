@@ -39,16 +39,16 @@ const RateNet = (function () {
   const provider = u => { const p = new u.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); return p; };
   const google = {
     user: async () => { const { user } = await account(); await connect(); return user.isAnonymous ? null : user; }, // 先に読み込んでおくと、押した瞬間に窓が開く
-    // つなぐ。そのGoogleに別の記録があれば、切り替える前に ask で聞く
+    // つなぐ。そのGoogleに別の記録があれば、どちらを残すか ask で聞く（'google'＝Googleの記録、'mine'＝この端末の記録、空＝やめる）
     async open(ask) {
       const c = await connect(), { app } = await account(), u = sdk[1], au = u.getAuth(app);
       try { await u.linkWithPopup(au.currentUser, provider(u)); return 'ok'; }
       catch (e) {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e.code)) return 'cancel'; if (e.code !== 'auth/credential-already-in-use') throw e;
-        const cred = u.GoogleAuthProvider.credentialFromError(e); if (!await ask()) return 'cancel';
+        const cred = u.GoogleAuthProvider.credentialFromError(e); const keep = await ask(); if (!keep) return 'cancel';
         clearTimeout(timer); const old = au.currentUser; sent = ''; await c.f.deleteDoc(c.f.doc(c.all, old.uid)); // この端末の古い記録は、順位と人数から外す
         const { user } = await u.signInWithCredential(au, cred); await old.delete().catch(() => {}); login = Promise.resolve({ app, user }); ready = null; pulled = true; sent = ''; for (const o of [cache, seen]) for (const k in o) delete o[k];
-        const n = await connect(), s = await n.f.getDoc(n.f.doc(n.all, n.uid)); if (s.exists()) take(s.data()); else push(mine); return 'ok';
+        const n = await connect(), s = await n.f.getDoc(n.f.doc(n.all, n.uid)); if (s.exists() && keep !== 'mine') take(s.data()); else { mine.sent = ''; push(mine); } return 'ok';
       }
     },
     async out() { const { app } = await account(); clearTimeout(timer); await sdk[1].signOut(sdk[1].getAuth(app)); },
