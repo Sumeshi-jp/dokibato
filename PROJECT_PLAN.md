@@ -57,6 +57,8 @@
 ## 進行中（feat/timer-bgm-guide）
 - [x] 制限時間：ポーカー25秒、ブラックジャック・ハイ＆ロー20秒。時間切れはチェックかフォールド／止める／降りる（1回目は当たりやすい方）
 - [x] BGM：bgm.js で自作。ゲーム別6曲、ピンチで速くなる
-- [ ] ルールのページ（rules/ゲーム名.html）を作り、メニューからリンク。「遊ぶ」は ../#poker の形でゲームが開く（受け側は実装済み）
-- [ ] about.html とトップ下のサイト紹介、title・description・canonical・sitemap.xml
+- [x] ルールのページ（rules/ゲーム名.html）を作り、メニューからリンク。「遊ぶ」は ../#poker の形でゲームが開く（受け側は実装済み）
+- [x] about.html とトップ下のサイト紹介、title・description・canonical・sitemap.xml
+- [x] BGMと効果音は、ゲームごとに楽器から変える
+- ルールやサイト紹介の文は tools/pages.js を直して `node tools/pages.js` で作り直す（HTMLは直接直さない。倍率などの数字はルール変更のたびに見直す）
 - [ ] 友達とのレートなし対戦、新しいゲーム（後日）

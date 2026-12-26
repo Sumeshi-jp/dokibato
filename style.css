@@ -72,6 +72,9 @@ button[aria-disabled="true"] { opacity: .35; cursor: default; }
 .sw { width: 48px; height: 28px; padding: 4px; border-radius: 14px; background: #55555e; } .sw::before { content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--text); transition: transform .12s ease-out; } [aria-checked="true"] .sw { background: var(--lime2); } [aria-checked="true"] .sw::before { transform: translateX(20px); }
 @keyframes slide { from { transform: translateX(100%); } }
 .board.pair { --w: 116px; gap: 18px; } .used { display: flex; flex-wrap: wrap; gap: 3px; min-height: 40px; align-content: flex-start; } #acts small { display: block; font-size: 24px; line-height: 1; padding-top: 3px; color: inherit; } .huge.chosen { opacity: 1; background: var(--text); }
+.menu a { color: inherit; text-decoration: none; } .menu a::after { content: ""; width: 8px; height: 8px; margin-right: 4px; border: solid var(--sub); border-width: 2px 2px 0 0; rotate: 45deg; }
+/* 選択画面の一番下のサイト紹介 */
+.site { max-width: 520px; margin: 0 auto; padding: 24px 16px max(32px, env(safe-area-inset-bottom)); font-size: 14px; line-height: 1.8; color: var(--sub); } main:not(.home) ~ .site { display: none; } .site h2 { font-size: 16px; font-weight: 900; color: var(--text); } .site p { padding: 6px 0 10px; } .site a { display: inline-block; padding: 10px 14px 10px 0; color: var(--text); }
 /* 選ぶ番の残り時間 */
 .row { position: relative; } .time { position: absolute; left: 0; right: 0; top: -8px; height: 4px; background: var(--soft); pointer-events: none; } .time i { display: block; height: 100%; background: var(--text); transform-origin: left; } .time.hurry { height: 6px; top: -9px; } .time.hurry i { background: var(--coral); }
 /* 試合中のボタンは、画面が短くても必ず下に見えている */

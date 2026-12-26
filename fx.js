@@ -10,15 +10,18 @@
     else { s = ctx.createOscillator(); s.type = o.type || 'triangle'; s.frequency.setValueAtTime(f, t); if (o.to) s.frequency.exponentialRampToValueAtTime(o.to, t + dur); s.connect(g); }
     s.start(t); s.stop(t + dur);
   }
+  // ゲームごとの効果音。［音色, 押した音の高さ, 勝ったときの音階］
+  const KIT = { home: ['triangle', 520, [523, 659, 784, 1047]], poker: ['sine', 390, [392, 494, 587, 740]], blackjack: ['sawtooth', 330, [330, 392, 494, 659]], hilo: ['square', 660, [523, 659, 784, 1047, 1319, 1568]], bomb: ['square', 220, [196, 294, 392, 587]], market: ['sawtooth', 880, [440, 880, 1320]] };
+  let kit = KIT.home; const loud = { sine: .16, triangle: .12, square: .05, sawtooth: .06 };
   const S = {
-    tap: () => tone(520, .07, { to: 760 }), off: () => tone(170, .09, { type: 'square', vol: .05 }),
+    tap: () => tone(kit[1], .07, { to: kit[1] * 1.46, type: kit[0], vol: loud[kit[0]] }), off: () => tone(170, .09, { type: 'square', vol: .05 }),
     flip: () => tone(2600, .12, { noise: 1, to: 500, vol: .16 }), say: () => { tone(330, .07); tone(440, .08, { at: .07 }); },
-    raise: () => [392, 523, 659].forEach((f, i) => tone(f, .16, { at: i * .07, type: 'square', vol: .07 })),
+    raise: () => kit[2].slice(0, 3).forEach((f, i) => tone(f, .16, { at: i * .07, type: kit[0], vol: loud[kit[0]] * 1.1 })),
     roll: () => { for (let i = 0; i < 12; i++) tone(150, .05, { at: i * .07, noise: 1, vol: .1 + i * .012 }); },
     whoosh: () => tone(500, .18, { noise: 1, to: 2600, vol: .16 }), tick: hot => tone(hot ? 1250 : 850, .035, { type: 'square', vol: .05 }),
     boom: () => { tone(900, .9, { noise: 1, to: 50, vol: .5 }); tone(110, .7, { to: 30, type: 'sine', vol: .4 }); },
     buy: () => { tone(440, .08); tone(660, .12, { at: .06 }); }, sell: () => { tone(660, .08); tone(440, .12, { at: .06 }); }, close: () => { tone(880, .07); tone(1175, .16, { at: .06 }); },
-    win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .28, { at: i * .1, vol: .13 })), lose: () => [330, 277, 220].forEach((f, i) => tone(f, .3, { at: i * .15, vol: .12 }))
+    win: () => kit[2].forEach((f, i) => tone(f, .28, { at: i * .1, type: kit[0], vol: loud[kit[0]] })), lose: () => [330, 277, 220].forEach((f, i) => tone(f, .3, { at: i * .15, vol: .12 }))
   };
   const buzz = p => { if (!muted && navigator.vibrate) try { navigator.vibrate(p); } catch { /* 使えない端末もある */ } };
   const anim = (el, k, o) => el && !calm && el.animate ? el.animate(k, o) : null;
@@ -38,5 +41,5 @@
     if (b.disabled || b.getAttribute('aria-disabled') === 'true') { S.off(); shake(b, 4); return; }
     buzz(12); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 130);
   }, true);
-  root.FX = { audio: () => ctx, S, buzz, anim, pop, shake, burst, flash, bomb, calm, mute: v => { muted = v; } };
+  root.FX = { audio: () => ctx, kit: n => { kit = KIT[n] || KIT.home; }, S, buzz, anim, pop, shake, burst, flash, bomb, calm, mute: v => { muted = v; } };
 })(window);
