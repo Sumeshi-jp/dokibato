@@ -600,7 +600,7 @@
   // ---- 2. 爆弾チキン ----
   function bombStart() {
     Object.assign(m, { fuse: E.bomb.fuse(r), t: 0, held: 0, me: 0, bot: 0, turn: r() < .5 ? 'me' : 'bot', wait: 2.4, tick: 0 }); m.plan = E.bomb.hold(r, 0, 0, 0, m.sk); m.heart = 0;
-    const half = (me, name) => `<div class="half ${me ? 'me' : 'foe'}"><i class="fill"></i><p class="nm">${name}${me || m.play ? '' : ` <b class="num fr8">${num(m.foe.rate)}</b>`}</p><p class="num"><b class="sec">0.0</b><small> / ${E.bomb.GOAL}</small></p></div>`;
+    const half = (me, name) => `<div class="half ${me ? 'me' : 'foe'}"><i class="fill"></i><p class="nm">${name}</p><p class="num"><b class="sec">0.0</b><small> / ${E.bomb.GOAL}</small></p>${me || m.play ? '' : `<p class="num fr8">レート ${num(m.foe.rate)}</p>`}</div>`;
     app.innerHTML = `${bar()}<div class="arena">${half(1, myName())}${half(0, m.foe.name)}<div class="fly mid"><div class="in">${FX.bomb}</div></div><i class="beat"></i><p class="say num"></p></div><button class="lime huge bottom" id="pass" data-a="pass" aria-disabled="true">渡す</button>`;
     loop(bombTick); bombTick(0);
   }
