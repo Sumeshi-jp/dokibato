@@ -259,8 +259,8 @@
   function help() {
     const ex = ['As Jh 8d 6c 3s', 'Ks Kh Ad 9c 4s', 'Ks Kd 9h 9c As', 'Qs Qh Qd Ac 8s', '6s 7h 8d 9c 10s', 'Kh Jh 9h 6h 2h', 'Js Jh Jd 8c 8s', '9s 9h 9d 9c Ks', '5h 6h 7h 8h 9h'], now = m.now ?? -1;
     const card = s => O.RANK.indexOf(s.slice(0, -1)) * 4 + 'shdc'.indexOf(s.slice(-1)), d = document.createElement('dialog');
-    const RULE = { daifugo: [['強さ', '2 A K Q J 10 … 4 3'], ['ジョーカー', 'どの数字にもなる。1枚なら最強'], ['同じ数字', '2枚以上まとめて出せる'], ['出し方', '場と同じ枚数で、より強く'], ['パス', '場が流れるまで出せない'], ['8', '場が流れて、もう一度出せる'], ['4枚以上', '革命。強さが逆になる'], ['1位・2位', '賭けの1倍・半分をもらう'], ['3位・4位', '賭けの半分・全部を失う']], hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
-    if (m.friend && m.game === 'daifugo') { const R = m.g ? m.g.rule : Friend.room.rule, ban = D.BANS.filter((b, i) => R.ban >> i & 1).map(b => b[0]); RULE.daifugo = [['強さ', '2 A K Q J 10 … 4 3'], ['同じ数字', '2枚以上まとめて出せる'], ['出し方', '場と同じ枚数で、より強く'], ['パス', '場が流れるまで出せない'], ['ジョーカー', R.joker ? `${R.joker}枚。どの数字にもなる` : 'なし'], ...D.RULES.filter(([k]) => R[k]).map(([, a, b]) => [a, b]), ...(ban.length ? [['禁止上がり', `最後に ${ban.join('・')} を出すと最下位`]] : [])]; }
+    const RULE = { hilo: [['A', '一番上'], ['2', '一番下'], ['同じ数字', 'そのまま続く'], ['はずれ', '賭けを失う'], ['使った札', 'もう出ない'], ['2 3 4 Q K A', '引き直す'], ['20倍', '自動で降りる']], blackjack: [['J Q K', '10'], ['A', '1か11'], ['場の札', '全員が使う'], ['21に一番近い人', '総取り'], ['21を超える', 'バースト'], ['全員バースト', '引き分け'], ['1位が同点', '負けた人の賭けを山分け'], ['2枚で21', '3枚以上の21に勝つ']] };
+    if (m.game === 'daifugo') { const R = m.g ? m.g.rule : m.friend ? Friend.room.rule : D.clean(D.ROOM), ban = D.BANS.filter((b, i) => R.ban >> i & 1).map(b => b[0]); RULE.daifugo = [['強さ', '2 A K Q J 10 … 4 3'], ['同じ数字', '2枚以上まとめて出せる'], ['出し方', '場と同じ枚数で、より強く'], ['パス', '場が流れるまで出せない'], ['ジョーカー', R.joker ? `${R.joker}枚。どの数字にもなる` : 'なし'], ...D.RULES.filter(([k]) => R[k]).map(([, a, b]) => [a, b]), ...(ban.length ? [['禁止上がり', `最後に ${ban.join('・')} を出すと最下位`]] : []), ...(m.friend ? [] : [['1位・2位', '賭けの1倍・半分をもらう'], ['3位・4位', '賭けの半分・全部を失う']])]; }
     if (m.friend) RULE.blackjack = RULE.blackjack.map(([a, b]) => [a, a === '21に一番近い人' ? '勝ち' : a === '1位が同点' ? '引き分けた人どうしで勝ち' : b]);
     const rows = RULE[m.game] ? RULE[m.game].map(([a, b]) => `<li><b>${a}</b><span>${b}</span></li>`)
       : O.HAND.map((h, i) => `<li class="${i === now ? 'here' : ''}"><b>${i ? h : '役なし'}</b>${minis(O.explain(ex[i].split(' ').map(card)))}</li>`).reverse();
@@ -326,7 +326,7 @@
   const cardName = c => D.isJ(c) ? 'ジョーカー' : ['スペード', 'ハート', 'ダイヤ', 'クラブ'][O.suit(c)] + 'の' + O.RANK[O.rank(c)];
   function dfStart() {
     const all = [m.foe]; while (all.length < 3) { const p = P.find(r, 'daifugo', data.daifugo.rate, m.foe.id); if (!all.some(x => x.id === p.id)) all.push(p); }
-    Object.assign(m, { g: D.start(r), foes: all.map(p => ({ ...p, sk: E.skill(p.rate) })), sel: [], mine: false });
+    Object.assign(m, { g: D.start(r, D.clean(D.ROOM)), foes: all.map(p => ({ ...p, sk: E.skill(p.rate) })), sel: [], mine: false });
     dfBoard(bar('ルール')); later(1100, dfTurn);
   }
   function dfBoard(top) {
@@ -372,7 +372,7 @@
     const g = m.g, w = g.wait; m.mine = true; m.sel = w.t === 'stop' ? g.hands[0].filter(c => D.str(c) === 1).slice(0, w.n) : []; dfHand();
     if (w.t === 'bomb') { m.nums = []; $('.df').classList.add('asking'); acts(`<div class="pad" role="group" aria-label="捨てる数字">${Array.from({ length: 13 }, (_, v) => { const n = g.hands[0].filter(c => D.str(c) === v).length; return `<button data-a="num" data-v="${v}" aria-pressed="false">${O.RANK[(v + 1) % 13]}<small>${n ? '×' + n : ''}</small></button>`; }).join('')}</div><button class="lime" data-a="bomb" aria-disabled="true">${w.n > 1 ? `数字を${w.n}つ捨てさせる` : 'この数字を捨てさせる'}</button>`); }
     else acts(w.t === 'stop' ? '<button data-a="skip">止めない</button><button class="lime" data-a="put">4で止める</button>' : `<button class="lime" data-a="put" aria-disabled="true">${w.t === 'give' ? `${m.foes[w.to - 1].name}に${w.n}枚渡す` : `${w.n}枚捨てる`}</button>`);
-    timed(() => { m.mine = false; m.sel = []; dfHand(); acts(''); });
+    timed(() => { if (!m.friend) return dfPut(D.late(g)); m.mine = false; m.sel = []; dfHand(); acts(''); });
   }
   function dfNum(v) { // 12ボンバーの数字を選ぶ
     const w = m.g.wait; if (!m.mine || !w || w.t !== 'bomb') return; m.nums = m.nums.includes(v) ? m.nums.filter(x => x !== v) : [...m.nums, v].slice(-w.n);
