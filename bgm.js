@@ -1,17 +1,16 @@
-// BGM。曲はすべて自作（tools/music.js で作る）。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
+// BGM。曲はCC0（出典は music/CREDITS.txt）、勝利曲だけ自作。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
 (function (root) {
   'use strict';
-  const SAME = { blackjack: 'poker', hilo: 'poker' }; // ほかのゲームと同じ曲を使うゲーム
-  const BPM = { home: 78, poker: 104, bomb: 138, market: 116, daifugo: 126, gomoku: 84, gravity: 108 }; // どの曲も4拍×16小節
+  const LEN = { home: 44.651179, poker: 55.639841, blackjack: 11.294127, hilo: 44.444467, daifugo: 121.52644, bomb: 81.89576, market: 177.598299, gravity: 92.844331, gomoku: 236.19229 }; // くり返す長さ（秒）。曲を替えたら必ず直す
   const VOL = [.4, .45, .5], HEAD = .5; // ピンチのとき（1・2）は少し大きくする。ファイルの頭0.5秒は、つなぎ目用の余り
   let on = true, name = null, hot = 0, cur = null, ready = false, err = null; const songs = {};
-  const song = n => SAME[n] || n, wanted = () => on && !document.hidden && name ? song(name) : null;
+  const wanted = () => on && !document.hidden && name ? name : null;
   const load = (c, n) => songs[n] = songs[n] || fetch(`music/${n}.mp3`).then(x => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no))).then(b => { err = null; return songs[n].buf = b; }).catch(e => { delete songs[n]; err = String(e && e.message || e); });
   function sync() { // いま流すべき曲と、実際に流れている曲を合わせる
     if (!ready) return; const c = FX.wake(), want = wanted(); if (cur && cur.n !== want) stop(c); if (!want || cur) return;
     for (const k in songs) if (k !== 'home' && k !== 'win' && k !== want && songs[k].buf) delete songs[k]; // メモリをためない
     const p = load(c, want); if (!p.buf) { p.then(b => { if (b && wanted() === want) sync(); }); return; }
-    const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.buf; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + 3840 / BPM[want]; g.gain.value = 0; s.connect(g); g.connect(FX.out()); s.start(0, HEAD); cur = { n: want, s, g, t: c.currentTime }; fade(VOL[hot], .5);
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.buf; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + LEN[want]; g.gain.value = 0; s.connect(g); g.connect(FX.out()); s.start(0, HEAD); cur = { n: want, s, g, t: c.currentTime }; fade(VOL[hot], .5);
   }
   const fade = (v, sec) => { const c = FX.audio(); cur.g.gain.cancelScheduledValues(c.currentTime); cur.g.gain.setTargetAtTime(v, c.currentTime, sec / 3); };
   function stop(c) { fade(0, .25); cur.s.stop(c.currentTime + .4); cur = null; }
@@ -29,7 +28,7 @@
   setInterval(() => { if (ready && wanted() && (!cur || FX.audio().state !== 'running')) sync(); }, 1500); // 読み込みに失敗した曲や、中断された音をもう一度試す
   root.BGM = { jingle,
     play(n) { if (n === name) return; name = n; if (n && n !== 'home') hush(); hot = 0; if (on) open(); sync(); }, on(v) { on = v; if (v && name) open(); sync(); },
-    heat(h) { if (h === hot) return; hot = h; if (cur && cur.n === song(name)) fade(VOL[h], 1.5); },
+    heat(h) { if (h === hot) return; hot = h; if (cur && cur.n === name) fade(VOL[h], 1.5); },
     state: () => ({ on, name, now: cur && cur.n, hot, playing: !!cur && FX.audio().state === 'running', at: cur ? FX.audio().currentTime - cur.t : 0, vol: cur ? cur.g.gain.value : 0, err })
   };
 })(window);

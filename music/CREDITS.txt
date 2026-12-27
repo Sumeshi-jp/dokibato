@@ -1,2 +1,23 @@
-BGM 7曲（home・poker・bomb・market・daifugo・gomoku・gravity）と勝利曲（win）は、このゲームのために作った自作曲です。
-楽器の音も含めて tools/music.js で作っています。
+BGMの出典（すべて CC0 1.0。2026-12-27 に OpenGameArt.org の配布ページと同梱の説明で確認）
+高い音をやわらげ、音量をそろえて圧縮した（home は音量と圧縮だけ）。
+
+home.mp3       Ending
+               Juhani Junkala   https://opengameart.org/content/5-chiptunes-action
+poker.mp3      Thanks For Listening!
+               3xBlast          https://opengameart.org/content/7-pop-punk-chiptune-tracks
+blackjack.mp3  Title Screen
+               Juhani Junkala   https://opengameart.org/content/5-chiptunes-action
+hilo.mp3       A Band of Jellyfish
+               3xBlast          https://opengameart.org/content/7-pop-punk-chiptune-tracks
+daifugo.mp3    Now This Is A Waterpark!
+               3xBlast          https://opengameart.org/content/7-pop-punk-chiptune-tracks
+bomb.mp3       Level 3
+               Juhani Junkala   https://opengameart.org/content/5-chiptunes-action
+market.mp3     If You're Thinking About Giving Up, Think Again Beause I Believe In You!
+               3xBlast          https://opengameart.org/content/7-pop-punk-chiptune-tracks
+gravity.mp3    Let's Go, Olive Boy!
+               3xBlast          https://opengameart.org/content/7-pop-punk-chiptune-tracks
+gomoku.mp3     The Best Move Is To Keep Going
+               3xBlast          https://opengameart.org/content/7-pop-punk-chiptune-tracks
+
+win.mp3        勝利曲。このゲームのために作った自作曲（tools/music.js）
