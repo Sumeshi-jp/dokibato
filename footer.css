@@ -1,5 +1,5 @@
 /* 全ページ共通のフッター */
-.site { max-width: none; margin: 56px 0 0; padding: 0; border-top: 1px solid #38383f; background: #0d0d0f; color: #f7f7f2; font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; } main:not(.home) ~ .site.top { display: none; } .site.top { margin-top: 24px; }
+.site { max-width: none; margin: 56px 0 0; padding: 0; border-top: 1px solid #38383f; background: #0d0d0f; color: #f7f7f2; font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; } main:not(:has(.acct)) ~ .site.top { display: none; } .site.top { margin-top: 24px; }
 .site .in { max-width: var(--wide, 640px); margin: 0 auto; padding: 28px 16px max(24px, env(safe-area-inset-bottom)); }
 .site .logo { display: inline-block; } .site .logo img { display: block; height: 52px; width: auto; }
 .site p { margin: 8px 0 0; color: #b4b4bb; } .site h2 { margin: 24px 16px 8px; font-size: 13px; line-height: 1.35; font-weight: 400; color: #b4b4bb; }

@@ -56,7 +56,6 @@
   const pip = (x, y, a, dots) => `<g transform="translate(${x} ${y}) rotate(${a})"><rect width="84" height="84" rx="16" fill="#fff" stroke="#0d0d0f" stroke-width="5"/>${dots.map(([u, v]) => `<circle cx="${u}" cy="${v}" r="8.5" fill="${dots.length === 1 ? '#d4321f' : '#0d0d0f'}"/>`).join('')}</g>`;
   const ART = {
     poker: pic(paint(14, 62, -20, 'Q', '♥', 1) + paint(56, 42, -3, 'K', '♠') + paint(104, 40, 15, 'A', '♦', 1), '13.8 36.5 162.3 123.8'),
-    friend: pic('<g fill="#0d0d0f"><circle cx="52" cy="58" r="24"/><path d="M10 150c0-34 18-54 42-54s42 20 42 54z"/></g><g fill="#fff" stroke="#0d0d0f" stroke-width="5"><circle cx="118" cy="58" r="24"/><path d="M76 150c0-34 18-54 42-54s42 20 42 54z"/></g>', '10 31.5 152.5 121'),
     blackjack: pic(paint(28, 52, -12, 'J', '♣') + paint(88, 38, 9, 'A', '♥', 1), '27.3 35.8 135 118.8'),
     daifugo: pic(paint(20, 74, -16, '2', '♠') + paint(66, 58, -2, '2', '♥', 1) + paint(114, 62, 13, '2', '♣') + '<path d="M62 48V8l22 18L103 0l19 26 22-18v40z" fill="#0d0d0f"/>', '19.5 0 167.3 180.8'),
     hilo: pic(paint(22, 48, -8, '7', '♠') + paint(92, 48, 8, '?', '') + '<g fill="#0d0d0f"><path d="M60 34l14-22 14 22z"/><path d="M92 12l14 22 14-22z"/></g>', '20.8 12 145.8 150.5'),
@@ -124,8 +123,8 @@
   // 下に固定のタブ。対戦中と部屋の中では隠す（footer.css と同じく、main が home でないとき）
   const icon = x => `<svg viewBox="0 0 24 24" aria-hidden="true">${x}</svg>`, TABS = {
     friend: ['友達と', icon('<circle cx="8.5" cy="8" r="3.5"/><path d="M2 20c0-4 2.6-6.5 6.5-6.5S15 16 15 20"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.2c2.5.9 4 2.9 4 5.8"/>'), friends],
-    rate: ['レート', icon('<path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/>'), () => { play = false; home(); }],
     free: ['フリー', icon('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01" stroke-width="3"/>'), () => { play = true; home(); }],
+    rate: ['レート', icon('<path d="M3 17l6-6 4 4 8-9"/><path d="M15 6h6v6"/>'), () => { play = false; home(); }],
     rank: ['ランキング', icon('<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.5c0 3 1.5 5 4 5M17 6h3.5c0 3-1.5 5-4 5M12 15v4M8 20h8"/>'), () => ranks()],
     me: ['アカウント', icon('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.2-7 8-7s8 2.5 8 7"/>'), () => account()]
   };
@@ -137,9 +136,9 @@
     tabs.querySelectorAll('button').forEach(b => { if (b.dataset.t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
   const notice = () => { const x = data.notice; data.notice = null; return x ? `<p class="down">${x}</p>` : ''; };
-  function friends() { // 友達と遊ぶ部屋を作る
+  function friends() { // 友達と遊ぶ部屋を作る。絵は、対戦前の稲妻VSと同じ形
     screen('friend', friends);
-    app.innerHTML = `${topBar()}${notice()}<div class="gate"><button class="tile daifugo" data-a="friend">${ART.friend}<b>部屋を作る</b><span>2〜4人</span></button></div>`; save(); N.push(data);
+    app.innerHTML = `${topBar()}${notice()}<div class="duo"><div class="a"><p class="nm">${myName()}</p><p class="rk">${Friend.START}</p><p class="rt">持ち分</p></div><div class="b"><p class="nm">友達</p><p class="rk">?</p><p class="rt">1〜3人</p></div></div><button class="lime go" data-a="friend">部屋を作る</button>`; save(); N.push(data);
   }
   let ranked = 'total'; // ランキングのタブで見ているゲーム
   function ranks() {
@@ -700,7 +699,7 @@
   function bombEnd(res, boom) {
     m.over = true; stop(); off($('#pass'), true); const left = m.fuse - m.t;
     if (boom) { $('.fly').classList.add('gone'); FX.burst('ドカン'); FX.flash('#ff8a7a'); S.boom(); FX.buzz([200, 50, 200]); FX.shake(app, 16); } else S.raise();
-    later(boom ? 900 : 200, () => { const e = $('.say'); e.textContent = boom ? `${res > 0 ? m.foe.name : myName()}が爆発` : `${res > 0 ? myName() : m.foe.name}が${E.bomb.GOAL}秒たまった`; e.classList.add('word'); FX.pop(e, 1.1); });
+    later(boom ? 900 : 200, () => { const e = $('.say'); e.innerHTML = boom ? `${res > 0 ? m.foe.name : myName()}が爆発` : `${res > 0 ? myName() : m.foe.name}が${E.bomb.GOAL}秒たまった`; e.classList.add('word'); FX.pop(e, 1.1); });
     later(2400, () => finish(res * m.mult, res > 0 ? '勝ち' : '負け', `<p>${boom ? `${m.fuse.toFixed(1)}秒で爆発` : `爆発まであと${left.toFixed(1)}秒だった`}</p>`));
   }
 
@@ -856,7 +855,7 @@
     if (!['raise', 'pass', 'pos', 'cell', 'col', 'set'].includes(a)) S.tap();
     if (a === 'home') { calm = false; home(); scrollTo(0, 0); } else if (a === 'rk') { ranked = b.dataset.g; ranks(); $('.chips [aria-pressed=true]').focus({ preventScroll: true, focusVisible: false }); } else if (a === 'menu') menu(); else if (a === 'start') start(b.dataset.g);
     else if (a === 'friend') frOpen(); else if (a === 'rules') frRules(); else if (a === 'frpick') frPick(b.dataset.g); else if (a === 'lobby') { if (Friend.room) frLobby(); else frOut(); }
-    else if (a === 'frstart') { if (b.dataset.busy) return; b.dataset.busy = 1; Friend.start([0, 1, 2].map(() => P.names()[Math.floor(Math.random() * P.N)])).catch(() => { delete b.dataset.busy; }); }
+    else if (a === 'frstart') { if (b.dataset.busy) return; const R = Friend.room; if (R && Friend.seats(R.rule.g) === 2 && Friend.people().filter(p => p.on).length > 2) { frLobby(); return FX.burst(`${GAMES[R.rule.g][0]}は 2人まで`); } b.dataset.busy = 1; Friend.start([0, 1, 2].map(() => P.names()[Math.floor(Math.random() * P.N)])).catch(() => { delete b.dataset.busy; }); }
     else if (a === 'leave') { if (Friend.room && Friend.room.mine && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '部屋を終わる'; b.classList.add('sure'); return; } Friend.leave(); frOut(); }
     else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = '招待URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキドキバトルアーケード', text: '一緒に遊ぼう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
     else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
@@ -877,7 +876,7 @@
       if (m.game === 'gravity' && /^[1-7]$/.test(e.key) && !e.repeat) return boardPick(+e.key - 1);
       if (m.game === 'gomoku' && d) { e.preventDefault(); let x = m.sel < 0 ? 6 : m.sel % g.W, y = m.sel < 0 ? 6 : Math.floor(m.sel / g.W), first = m.sel < 0; do { if (!first) { x += d[0]; y += d[1]; } first = false; } while (x >= 0 && x < g.W && y >= 0 && y < g.H && m.b[y * g.W + x]); if (x >= 0 && x < g.W && y >= 0 && y < g.H) { boardSel(y * g.W + x); $('#put').focus(); } return; }
     }
-    if (!m || e.repeat) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
+    if (!m || e.repeat || document.querySelector('dialog[open]')) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
   N.onPull(quiet => { save(); if (!quiet && !m && !document.querySelector('dialog') && !$('.sheet')) at(); }, data); Login.check(signup);
   home();
   const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !Friend.hosting && !(Friend.room && Friend.room.code === c[1])) { release(); Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room(); if (!data.name) setTimeout(hello);

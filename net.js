@@ -4,14 +4,14 @@ const RateNet = (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/firebase-', GAMES = RateEngine.people.GAMES;
   const CONFIG = { apiKey: 'AIzaSyBHDJ5j5-UyXrnVh4kP-UFHOC4A0E0-pA8', authDomain: 'rate-battle.firebaseapp.com', projectId: 'rate-battle', appId: '1:297738563761:web:451d915b3ac19914ff3290' };
-  // 127.0.0.1 は動作テスト用なので、?net を付けたときだけつなぐ
-  const use = location.hostname !== '127.0.0.1' || new URLSearchParams(location.search).has('net');
+  // 手元のパソコン（127.0.0.1 と localhost）は動作テスト用なので、?net を付けたときだけつなぐ
+  const LOCAL = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname), use = !LOCAL || new URLSearchParams(location.search).has('net');
   // Googleログイン。困ったときは false にすると、登録なしで遊べる形に戻る
   const GOOGLE = true;
   let ready = null, timer = null, sent = '', last = 0, mine = null, sdk = null, pulled = false, onPull = () => {};
   const above = {}, seen = {}, cache = {};
   // 匿名ログイン。友達と遊ぶ部屋（friend.js）と同じアカウントを使う。?who= は、1台で何人分も試すテスト用
-  const who = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('who'); let login = null;
+  const who = LOCAL && new URLSearchParams(location.search).get('who'); let login = null;
   const account = () => login = login || (async () => {
     const [a, u] = sdk = await Promise.all(['app', 'auth'].map(n => import(`${SDK}${n}.js`))), app = who ? a.initializeApp(CONFIG, who) : a.initializeApp(CONFIG), auth = u.getAuth(app); await auth.authStateReady();
     return { app, user: auth.currentUser || (await u.signInAnonymously(auth)).user };

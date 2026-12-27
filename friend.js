@@ -68,8 +68,9 @@ const Friend = (function () {
   const G = {
     daifugo: {
       seats: 4, sec: 25, first: 1300, think: () => 450 + rnd() * 450,
-      deal(rule, champ, last) { const g = D.start(rnd, rule, champ, last); return [g, { hands: g.hands, turn: g.turn }, { rule: pack(rule), champ, turn: g.turn, counts: g.hands.map(h => h.length) }]; },
-      load: (deal, game) => D.blank(deal.hands, deal.turn, clean(game.rule), game.champ),
+      // 配った札の控え（hands）は写しにする。同じ配列だと、試合が進むと控えまで変わり、読み込み直したときに手札が壊れる
+      deal(rule, champ, last) { const g = D.start(rnd, rule, champ, last); return [g, { hands: g.hands.slice(), turn: g.turn }, { rule: pack(rule), champ, turn: g.turn, counts: g.hands.map(h => h.length) }]; },
+      load: (deal, game) => D.blank(deal.hands.slice(), deal.turn, clean(game.rule), game.champ),
       auto: g => g.wait || D.moves(g.hands[g.turn], g).length ? undefined : null,
       ok: (g, c) => D.legal(g, c), bot: g => D.choose(rnd, g, SK), late: g => D.late(g),
       pay: (g, i) => D.PAY[g.out.includes(i) ? g.out.indexOf(i) : 3 - g.low.indexOf(i)],
@@ -166,7 +167,7 @@ const Friend = (function () {
 
   return {
     WORDS, say: i => { if (!s || !s.say || Date.now() - (s.last || 0) < 1200) return; s.last = Date.now(); const me = s; d.set(at('say/' + uid), { i, at: d.serverTimestamp() }).then(() => { if (s === me) tell('say', { name: me.name, i, me: true }); }, () => { me.say = false; if (s === me) tell('room'); }); },
-    carryOut, carryIn, carryDone, make, join, leave, stay, start, people, chips, STAKES, uid: () => uid, on: f => { tell = f; },
+    carryOut, carryIn, carryDone, make, join, leave, stay, start, people, chips, START, STAKES, uid: () => uid, on: f => { tell = f; },
     seats: g => G[g].seats, given: (k, n) => { const x = s || past; return x && x.hand && x.hand.k === k && x.hand.a ? x.hand.a[n] : undefined; }, hand: k => { const x = s || past; return x && x.hand && x.hand.k === k ? x.hand.h : []; },
     log: (k, n) => { const x = s || past; return x && x.logs[k] ? x.logs[k][n] : null; }, ended: k => { const x = s || past; return !!x && Object.values(x.logs[k] || {}).some(e => e.z); }, move: (k, n, c) => { if (s) d.set(at('move/' + uid), JSON.stringify({ k, n, c })).catch(() => {}); },
     setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(pack(s.rule)); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },
