@@ -16,7 +16,7 @@
     g.gain.value = .59; c.connect(g); g.connect(ctx.destination); return master = c; // 抑える部品が自動で上げる音量を、元に戻す
   }
   // ゲームごとの効果音。［音色, 押した音の高さ, 勝ったときの音階］
-  const KIT = { home: ['triangle', 520, [523, 659, 784, 1047]], poker: ['sine', 390, [392, 494, 587, 740]], blackjack: ['sawtooth', 330, [330, 392, 494, 659]], hilo: ['square', 660, [523, 659, 784, 1047, 1319, 1568]], daifugo: ['triangle', 440, [440, 554, 659, 880]], bomb: ['square', 220, [196, 294, 392, 587]], market: ['sawtooth', 880, [440, 880, 1320]], gomoku: ['sine', 330, [330, 440, 554, 659]], gravity: ['triangle', 294, [294, 370, 440, 587]] };
+  const KIT = { home: ['triangle', 520, [523, 659, 784, 1047]], poker: ['sine', 390, [392, 494, 587, 740]], blackjack: ['sawtooth', 330, [330, 392, 494, 659]], hilo: ['square', 660, [523, 659, 784, 1047, 1319, 1568]], daifugo: ['triangle', 440, [440, 554, 659, 880]], bomb: ['square', 220, [196, 294, 392, 587]], market: ['sawtooth', 880, [440, 880, 1320]], gomoku: ['sine', 330, [330, 440, 554, 659]], gravity: ['triangle', 294, [294, 370, 440, 587]], secret: ['sine', 440, [440, 554, 659, 880]], wolf: ['triangle', 262, [262, 311, 392, 523]] };
   let kit = KIT.home; const loud = { sine: .16, triangle: .12, square: .05, sawtooth: .06 };
   const S = {
     tap: () => tone(kit[1], .07, { to: kit[1] * 1.46, type: kit[0], vol: loud[kit[0]] }), off: () => tone(170, .09, { type: 'square', vol: .05 }),

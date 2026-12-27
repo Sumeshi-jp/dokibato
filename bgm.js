@@ -1,7 +1,7 @@
-// BGM。曲はCC0（出典は music/CREDITS.txt）、勝利曲だけ自作。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
+// BGM。曲はCC0（出典は music/CREDITS.txt）、勝利曲と、大人数のゲームの2曲は自作。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
 (function (root) {
   'use strict';
-  const LEN = { home: 44.651179, poker: 55.639841, blackjack: 11.294127, hilo: 44.444467, daifugo: 121.52644, bomb: 81.89576, market: 177.598299, gravity: 92.844331, gomoku: 236.19229 }; // くり返す長さ（秒）。曲を替えたら必ず直す
+  const LEN = { home: 44.651179, poker: 55.639841, blackjack: 11.294127, hilo: 44.444467, daifugo: 121.52644, bomb: 81.89576, market: 177.598299, gravity: 92.844331, gomoku: 236.19229, secret: 38.4, wolf: 34.285714 }; // くり返す長さ（秒）。曲を替えたら必ず直す
   const VOL = [.4, .45, .5], HEAD = .5; // ピンチのとき（1・2）は少し大きくする。ファイルの頭0.5秒は、つなぎ目用の余り
   let on = true, name = null, hot = 0, cur = null, ready = false, err = null; const songs = {}, slow = {};
   const wanted = () => on && !document.hidden && name ? name : null;

@@ -8,6 +8,6 @@
 - 五目ならべ / グラビティ: レートの近い人と1対1で対戦（10秒待って見つからなければボット）
 - ハイ＆ロー / ひとり相場: 1人用
 
-HTML・CSS・JavaScript だけで動きます。`index.html` を開くか、`python3 -m http.server` で起動してください。テストは `node tests/sim.js`（数分かかります）と `node tests/board.js`（30秒ほど）。
+HTML・CSS・JavaScript だけで動きます。`index.html` を開くか、`python3 -m http.server` で起動してください。テストは `node tests/party.js`（大人数のゲームと友達の部屋）、`node tests/sim.js`（数分かかります）と `node tests/board.js`（30秒ほど）。
 
 名前・レート・勝敗は Firebase に匿名で保存し、ランキングに表示します。

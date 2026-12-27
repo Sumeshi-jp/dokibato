@@ -12,7 +12,7 @@ const Friend = (function () {
   const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join('');
 
   const newPass = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'); // 友達の部屋の番号は、そのまま合言葉になる数字6桁
-  const clean = v => ({ g: v && Object.hasOwn(G, v.g) ? v.g : 'daifugo', b: v && STAKES[v.b] ? +v.b : 1, ...D.clean(v) }), pack = v => ({ g: v.g, b: v.b, ...D.pack(v) }); // 届いた設定は、知っている項目だけ使う
+  const clean = v => ({ g: v && Object.hasOwn(G, v.g) ? v.g : 'daifugo', b: v && STAKES[v.b] ? +v.b : 1, t: v && Party.TALK[v.t] ? +v.t : 1, ...D.clean(v) }), pack = v => ({ g: v.g, b: v.b, t: v.t, ...D.pack(v) }); // 届いた設定は、知っている項目だけ使う
   async function make(name, rule) { // rule があるとき（レート戦）は、保存してある部屋の設定を使わない
     await connect(); const last = localStorage.getItem(OLD); let code = rule ? newCode() : newPass(); for (let i = 0; !rule && i < 5 && (await d.get(d.ref(db, `rooms/${code}/host`))).exists(); i++) code = newPass(); s = { code, name }; // 使われている合言葉は避ける
     if (last) d.remove(d.ref(db, 'rooms/' + last)).catch(() => {}); // 前に作った部屋を片づける
@@ -34,9 +34,10 @@ const Friend = (function () {
     on('hand/' + uid, v => { s.hand = read(v); ready(); tell('log'); });
     on('guests', v => { s.guests = v || {}; tell('room'); if (T) watch(); });
     on('rule', v => { s.rule = clean(read(v)); tell('rule'); });
-    on('game', v => { s.game = read(v); ready(); if (s && s.game && s.game.bank) tell('room'); });
-    if (s.mine) { on('move', v => { s.moves = v || {}; if (T) watch(); }); await resume(); }
+    on('game', v => { s.game = unfold(read(v)); ready(); if (s && s.game && s.game.bank) tell('room'); });
+    if (s.mine) { on('move', v => { s.moves = v || {}; s.heard = true; if (T) watch(); }); await resume(); }
   }
+  const unfold = x => { if (x && Array.isArray(x.sq)) x.seats = x.sq.map(([u, name]) => ({ u, name })); return x; }; // 大人数のゲームは、文字数の決まりに収まるよう席を短い形で送る
   function ready() { const g = s.game; if (!g || s.shown === g.k) return; const seat = g.seats.findIndex(p => p.u === uid); if (seat >= 0 && (!s.hand || s.hand.k !== g.k)) return; s.shown = g.k; tell('game', { ...g, g: Object.hasOwn(G, g.g) ? g.g : 'daifugo', rule: clean(g.rule), me: seat, hand: seat >= 0 ? s.hand.h : null, got: seat >= 0 && s.hand.s || null }); }
   let past = null; // 部屋が閉じても、最後まで届いていた試合は結果まで見られるように残す
   function close() { if (!s) return; past = { logs: s.logs, hand: s.hand }; s.off.forEach(f => f()); s = null; if (T) clearTimeout(T.timer); T = null; }
@@ -117,12 +118,13 @@ const Friend = (function () {
         const b = []; do { if (g.st === 3) { g.over = true; x.h = g.hands; break; } g.st++; const n = g.board.slice(O.OPEN[g.st - 1], O.OPEN[g.st]); b.push(...n); after += 750 + n.length * 180; } while (Math.min(...g.put) >= O.MAX);
         if (b.length) x.b = b; g.turn = g.first; g.checks = g.raises = 0; return { after, x };
       }
-    }
+    },
+    secret: { party: true, seats: Party.secret.max, min: Party.secret.min }, wolf: { party: true, seats: Party.wolf.max, min: Party.wolf.min } // 大人数のゲーム。進め方は party.js、下の startParty と drive で動かす
   };
 
   // ---- ここから下は、部屋を作った人の端末だけで動く ----
   async function start(bots, rated) { // rated（レート戦）：{ stake, rates: { 人: レート } }。bots は { name, r, id }
-    if (!s || !s.mine) return; const name = s.rule.g, A = G[name], here = people().filter(p => p.on); if (here.length > A.seats && A.seats === 2) return;
+    if (!s || !s.mine) return; const name = s.rule.g, A = G[name], here = people().filter(p => p.on); if (A.party) return startParty(name); if (here.length > A.seats && A.seats === 2) return;
     const k = (s.game ? s.game.k : 0) + 1, old = T && T.g.over ? T : null, seats = here.slice(0, A.seats).map(p => ({ u: p.u, name: p.name, ...(rated ? { r: rated.rates[p.u] } : { c: chips(p.u) }) }));
     for (let i = 0; seats.length < A.seats; i++) seats.push(old && old.seats.filter(p => !p.u)[i] || (rated ? bots[i] : { name: bots[i] }));
     const top = old && old.name === 'daifugo' && name === 'daifugo' && old.seats[old.g.out[0]], champ = top ? seats.findIndex(p => top.u ? p.u === top.u : !p.u && p.name === top.name) : -1; // 都落ち用に、前の大富豪を覚えておく
@@ -132,8 +134,24 @@ const Friend = (function () {
     if (T) clearTimeout(T.timer); s.moves = {}; T = { name, g, k, n: 0, seats, rated: !!rated, after: A.first + (name === 'daifugo' ? g.got ? 1800 : 600 : 0), first: g.hands.map(h => h.slice()), deal, a: {} }; await d.update(at(), up); step();
   }
   async function resume() { // 読み込み直しても、続きから進められるようにする
-    const me = s, room = (await d.get(at())).val(); if (s !== me || !room || !room.deal || !room.game) return; const deal = read(room.deal), game = read(room.game), A = G[game.g];
+    const me = s, room = (await d.get(at())).val(); if (s !== me || !room || !room.deal || !room.game) return; const deal = read(room.deal), game = unfold(read(room.game)), A = G[game.g];
+    if (A && A.party) { const P = Party[game.g], g = P.load(game.seats.length, game.e), log = room.log || {}; let n = 0; for (; log[n] && !g.over; n++) P.apply(g, read(log[n])); T = { party: true, name: game.g, g, k: deal.k, n, seats: game.seats, deal: deal.d, gone: {} }; return drive(); }
     const g = A.load(deal, game), log = room.log || {}, a = deal.a || {}; let n = 0; for (; log[n] && !g.over; n++) A.apply(g, a[n] ? a[n].c : read(log[n]).c); T = { name: game.g, g, k: deal.k, n, seats: game.seats, rated: !!game.st, after: 1500, first: deal.hands, deal, a }; step();
+  }
+  // ---- 大人数のゲーム。順番はなく、全員がいつでも送れる。届いたものを見て、起きたことを1つずつ記録に足す ----
+  const now = () => Date.now() + (s ? s.skew : 0), USED = 'rate-battle-used'; // now＝サーバーの時刻。残り時間を全員でそろえる
+  async function startParty(name) {
+    const P = Party[name], here = people().filter(p => p.on).slice(0, P.max); if (here.length < P.min) return; let used = {}; try { used = read(localStorage.getItem(USED)) || {}; } catch { /* 読めなければ気にしない */ }
+    const skip = (Array.isArray(used[name]) ? used[name] : []).slice(-Math.floor(P.count * .7)), { id, d: secret, hands } = P.deal(rnd, here.length, skip), k = (s.game ? s.game.k : 0) + 1, e = name === 'wolf' ? now() + 3000 + Party.TALK[s.rule.t] * 60000 : 0, g = P.load(here.length, e), hand = {}; here.forEach((p, i) => { hand[p.u] = JSON.stringify({ k, h: hands[i] }); });
+    try { localStorage.setItem(USED, JSON.stringify({ ...used, [name]: [...skip, id] })); } catch { /* 保存できなくても遊べる */ }
+    if (T) clearTimeout(T.timer); s.moves = {}; T = { party: true, name, g, k, n: 0, seats: here.map(p => ({ u: p.u, name: p.name })), deal: secret, gone: {} };
+    await d.update(at(), { log: null, move: null, hand, deal: JSON.stringify({ k, d: secret }), game: JSON.stringify({ k, g: name, sq: here.map(p => [p.u, p.name]), e, bank: s.game && s.game.bank || {} }) }); if (s) drive();
+  }
+  function drive() { // 時間切れと、切れた人が戻らないことを見るため、1秒ごとにも確かめる
+    const t = T; if (!t || !s) return; clearTimeout(t.timer); if (t.g.over) return; const P = Party[t.name], u = i => t.seats[i].u;
+    const io = { host: t.seats.findIndex(p => p.u === uid), now: now(), move: i => { const v = read(s.moves[u(i)]); return v && v.k === t.k && v.c && typeof v.c === 'object' ? v.c : null; }, here: i => { const p = s.guests[u(i)]; if (p && p.on) { delete t.gone[i]; return true; } t.gone[i] = t.gone[i] || Date.now(); return !!p && Date.now() - t.gone[i] < AWAY; } };
+    for (let e; s.heard && s.online !== false && (e = P.next(t.g, t.deal, io));) { P.apply(t.g, e); d.update(at(), { ['log/' + t.n++]: JSON.stringify({ k: t.k, ...e }) }).catch(() => {}); if (T !== t || !s) return; }
+    if (!t.g.over) t.timer = setTimeout(() => T === t && drive(), 1000);
   }
   const chips = u => { const b = s && s.game && s.game.bank, v = b && Object.hasOwn(b, u) ? Math.trunc(+b[u]) : NaN; return Number.isFinite(v) ? v : START; }; // その人の持ち分
   function settle(t, game) { // 試合のあとの全員の持ち分。ボットの分は数えない。今回いなかった人の分も残す（文字数の決まりがあるので8人まで）
@@ -143,7 +161,7 @@ const Friend = (function () {
   const here = i => { const p = T.seats[i]; return p.u && s.guests[p.u] && s.guests[p.u].on; };
   function step() { const t = T; clearTimeout(t.timer); if (t.g.over) return; t.at = Date.now() + t.after; watch(); }
   function watch() { // 今の番の人の手を待つ。人がいない席はボットが代わる
-    const t = T, g = t.g, A = G[t.name]; if (g.over) return; clearTimeout(t.timer); const p = t.seats[g.turn], left = Math.max(0, t.at - Date.now()), run = (ms, f) => { t.timer = setTimeout(() => T === t && f(), ms); };
+    if (T.party) return drive(); const t = T, g = t.g, A = G[t.name]; if (g.over) return; clearTimeout(t.timer); const p = t.seats[g.turn], left = Math.max(0, t.at - Date.now()), run = (ms, f) => { t.timer = setTimeout(() => T === t && f(), ms); };
     if (A.due) { // 爆弾：遅れて届く分を少し待ってから、時間切れにする
       const v = p.u && read(s.moves[p.u]); if (v && v.k === t.k && v.n === t.n && A.ok(g, v.c)) return commit(Math.max(v.c, (Date.now() - t.at) / 1000 - 2.5)); return run(left + (Date.now() > t.at ? t.at - Date.now() : 0) + A.due(g) * 1000 + 700, () => commit(null));
     }
@@ -170,9 +188,10 @@ const Friend = (function () {
   return {
     WORDS, say: i => { if (!s || !s.say || Date.now() - (s.last || 0) < 1200) return; s.last = Date.now(); const me = s; d.set(at('say/' + uid), { i, at: d.serverTimestamp() }).then(() => { if (s === me) tell('say', { name: me.name, i, me: true }); }, () => { me.say = false; if (s === me) tell('room'); }); },
     carryOut, carryIn, carryDone, make, join, leave, stay, start, people, chips, START, STAKES, uid: () => uid, on: f => { tell = f; },
-    seats: g => G[g].seats, given: (k, n) => { const x = s || past; return x && x.hand && x.hand.k === k && x.hand.a ? x.hand.a[n] : undefined; }, hand: k => { const x = s || past; return x && x.hand && x.hand.k === k ? x.hand.h : []; },
+    seats: g => G[g].seats, min: g => G[g].min || 2, now, given: (k, n) => { const x = s || past; return x && x.hand && x.hand.k === k && x.hand.a ? x.hand.a[n] : undefined; }, hand: k => { const x = s || past; return x && x.hand && x.hand.k === k ? x.hand.h : []; },
     log: (k, n) => { const x = s || past; return x && x.logs[k] ? x.logs[k][n] : null; }, ended: k => { const x = s || past; return !!x && Object.values(x.logs[k] || {}).some(e => e.z); }, move: (k, n, c) => { if (s) d.set(at('move/' + uid), JSON.stringify({ k, n, c })).catch(() => {}); },
     setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(pack(s.rule)); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },
+    party: c => { if (s && s.game) d.set(at('move/' + uid), JSON.stringify({ k: s.game.k, c })).catch(() => {}); }, // 大人数のゲームで、自分の今の状態をまるごと送る
     rename: name => { if (s) { s.name = name; d.set(at('guests/' + uid + '/name'), name).catch(() => {}); } },
     get hosting() { const g = s && s.mine && s.game; return !!g && !!g.st && others() && !Object.values(s.logs[g.k] || {}).some(e => e.z); }, // レート戦の進行役で、まだ終わっておらず、ほかの人もいる
     get room() { return s && { code: s.code, mine: s.mine, uid, host: s.host, guests: s.guests, online: s.online, say: s.say, rule: s.rule, game: s.game }; }

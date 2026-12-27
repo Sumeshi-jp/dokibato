@@ -1,4 +1,4 @@
-BGMの出典（すべて CC0 1.0。2026-12-27 に OpenGameArt.org の配布ページと同梱の説明で確認）
+BGMの出典（自作の3曲のほかは、すべて CC0 1.0。2026-12-27 に OpenGameArt.org の配布ページと同梱の説明で確認）
 高い音をやわらげ、音量をそろえて圧縮した（home は音量と圧縮だけ）。
 
 home.mp3       Ending
@@ -21,3 +21,5 @@ gomoku.mp3     The Best Move Is To Keep Going
                3xBlast          https://opengameart.org/content/7-pop-punk-chiptune-tracks
 
 win.mp3        勝利曲。このゲームのために作った自作曲（tools/music.js）
+secret.mp3     数字ならべ。同じく自作曲
+wolf.mp3       ことば人狼。同じく自作曲
