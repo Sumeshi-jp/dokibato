@@ -11,9 +11,10 @@ const Friend = (function () {
   const at = (p = '') => d.ref(db, `rooms/${s.code}${p && '/' + p}`), read = v => { try { return JSON.parse(v); } catch { return null; } };
   const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(v => 'abcdefghjkmnpqrstuvwxyz23456789'[v % 31]).join('');
 
+  const newPass = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'); // 友達の部屋の番号は、そのまま合言葉になる数字6桁
   const clean = v => ({ g: v && Object.hasOwn(G, v.g) ? v.g : 'daifugo', b: v && STAKES[v.b] ? +v.b : 1, ...D.clean(v) }), pack = v => ({ g: v.g, b: v.b, ...D.pack(v) }); // 届いた設定は、知っている項目だけ使う
   async function make(name, rule) { // rule があるとき（レート戦）は、保存してある部屋の設定を使わない
-    await connect(); const last = localStorage.getItem(OLD); s = { code: newCode(), name };
+    await connect(); const last = localStorage.getItem(OLD); let code = rule ? newCode() : newPass(); for (let i = 0; !rule && i < 5 && (await d.get(d.ref(db, `rooms/${code}/host`))).exists(); i++) code = newPass(); s = { code, name }; // 使われている合言葉は避ける
     if (last) d.remove(d.ref(db, 'rooms/' + last)).catch(() => {}); // 前に作った部屋を片づける
     await d.set(at(), { host: uid, at: d.serverTimestamp(), rule: JSON.stringify(pack(clean(rule || read(localStorage.getItem(RKEY))))) }); localStorage.setItem(OLD, s.code); await enter(); return s.code;
   }

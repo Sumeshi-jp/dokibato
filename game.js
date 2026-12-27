@@ -136,9 +136,18 @@
     tabs.querySelectorAll('button').forEach(b => { if (b.dataset.t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   }
   const notice = () => { const x = data.notice; data.notice = null; return x ? `<p class="down">${x}</p>` : ''; };
-  function friends() { // 友達と遊ぶ部屋を作る。絵は、対戦前の稲妻VSと同じ形
+  function friends() { // 友達と遊ぶ。トランプ2枚を横に滑らせて「作る」か「入る」を選ぶ。端に見えている札を押してもよい
     screen('friend', friends);
-    app.innerHTML = `${topBar()}${notice()}<div class="duo"><div class="a"><p class="nm">${myName()}</p><p class="rk">${Friend.START}</p><p class="rt">持ち分</p></div><div class="b"><p class="nm">友達</p><p class="rk">?</p><p class="rt">1〜3人</p></div></div><button class="lime go" data-a="friend">部屋を作る</button>`; save(); N.push(data);
+    const card = (a, c, s, t, sub, say) => `<button class="${c}" data-a="${a}" aria-label="${say}"><span><b>${t}</b><small>${sub}</small></span><i>${s}</i><em>${s}</em></button>`;
+    app.innerHTML = `${topBar()}${notice()}<div class="deal">${card('friend', 'mk', '♠', '作る', '2〜4人', '部屋を作る')}${card('key', 'in', '♥', '入る', '合言葉', '合言葉で部屋に入る')}</div><div class="pager" aria-hidden="true"><i></i><i></i></div>`;
+    const box = $('.deal'), l = [...$('.pager').children], turn = () => { const n = box.scrollLeft * 2 > box.scrollWidth - box.clientWidth ? 1 : 0; l.forEach((e, k) => e.classList.toggle('on', k === n)); }; box.onscroll = turn; turn(); save(); N.push(data);
+  }
+  function keyIn(why = '') { // 合言葉の入力。6つ入れると、そのまま部屋に入る
+    const d = document.createElement('dialog'); d.className = 'key'; d.setAttribute('aria-label', '合言葉');
+    d.innerHTML = `<h2>合言葉</h2><button class="text x">閉じる</button><label class="cells"><input inputmode="numeric" autocomplete="off" aria-label="合言葉（数字6つ）">${'<b class="num"></b>'.repeat(6)}</label><p role="alert">${why}</p>`;
+    app.append(d); const i = d.querySelector('input'), l = [...d.querySelectorAll('.cells b')], draw = () => l.forEach((b, n) => { b.textContent = i.value[n] || ''; b.classList.toggle('on', n === Math.min(i.value.length, 5)); });
+    i.oninput = () => { const v = i.value.normalize('NFKC'), url = /room-([a-z0-9]{6})/.exec(v); i.value = url ? url[1] : v.replace(/\D/g, '').slice(0, 6); draw(); d.querySelector('p').textContent = ''; if (i.value.length === 6) { const c = i.value; i.blur(); d.close(); frOpen(c, true); } };
+    d.onclose = () => d.remove(); d.onclick = e => { if (e.target === d || e.target.closest('.x')) { e.stopPropagation(); d.close(); } }; draw(); d.showModal(); i.focus();
   }
   let ranked = 'total'; // ランキングのタブで見ているゲーム
   function ranks() {
@@ -525,16 +534,17 @@
   const frGameName = () => Friend.room ? Friend.room.rule.g : 'daifugo';
   const frBar = (help = 'ルール') => `<div class="bar"><button class="text" data-a="stamps" ${Friend.room && Friend.room.say ? '' : 'hidden'} aria-expanded="false">スタンプ</button><span class="sub">${m && m.stake ? `賭け <b id="pot" class="num">${m.stake * m.mult}</b>` : ''}</span>${help ? `<button class="text" data-a="help">${help}</button>` : ''}<button class="text" data-a="leave">抜ける</button></div>`;
   const frLink = () => `${location.origin}${location.pathname}#room-${Friend.room.code}`;
-  async function frOpen(code) { // code がなければ部屋を作る
+  async function frOpen(code, typed) { // code がなければ部屋を作る。typed は、合言葉を打って入るとき
     stop(); scrollTo(0, 0); const me = m = { game: 'daifugo', friend: {}, lobby: true }; app.className = 'play'; BGM.play('home'); app.innerHTML = '<p class="wait">つないでいます</p>'; const name = data.name || '名無し';
     try { if (code) await Friend.join(code, name); else code = await Friend.make(name); if (m !== me && !(m && m.friend)) return Friend.leave(); history.replaceState(null, '', location.pathname + location.search + '#room-' + code); if (m === me) frLobby(); }
-    catch (e) { if (m !== me) return; Friend.leave(); frOut(e.message === 'none' ? '部屋が見つかりません' : 'つながりませんでした'); }
+    catch (e) { if (m !== me) return; Friend.leave(); const none = e.message === 'none'; if (none && typed) { frOut(); return keyIn('この合言葉の部屋はありません'); } frOut(none ? '部屋が見つかりません' : 'つながりませんでした'); }
   }
   function frOut(why) { history.replaceState(null, '', location.pathname + location.search); data.notice = why || null; friends(); }
+  const COPY = '<svg viewBox="0 0 24 24" aria-hidden="true"><g><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-7A2.5 2.5 0 0 0 4 5.5v8A2.5 2.5 0 0 0 6.5 16H8"/></g><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const FRIEND = ['daifugo', 'blackjack', 'poker']; // 部屋で選べるゲーム
   function frLobby() { // 部屋。友達が入るまでは待つ画面、入ったらゲームを選ぶ画面に変わる。選ぶのはホスト（部屋を作った人）
     stop(); const R = Friend.room; if (!R) return frOut(); const typed = $('#frname'), name = typed ? typed.value : data.name, ready = Friend.people().filter(p => p.on).length > 1; m = { game: R.rule.g, friend: {}, lobby: true, ready }; app.className = 'play';
-    const games = `<div class="tiles frt">${FRIEND.map(k => `<button class="tile ${k}" data-a="frpick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span>${Friend.seats(k)}人</span></button>`).join('')}</div>`, set = '<div class="group ruler"><button class="line set more" data-a="rules" aria-haspopup="dialog"><span>大富豪のルール</span><em></em></button></div>', who = `<ol class="seats group"></ol><div class="group"><label class="line me-name"><span>名前</span><input id="frname" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="名無し" value="${esc(name)}"></label></div>`, invite = `<button class="go${ready ? '' : ' lime'}" data-a="invite">招待URLを送る</button>`;
+    const games = `<div class="tiles frt">${FRIEND.map(k => `<button class="tile ${k}" data-a="frpick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span>${Friend.seats(k)}人</span></button>`).join('')}</div>`, set = '<div class="group ruler"><button class="line set more" data-a="rules" aria-haspopup="dialog"><span>大富豪のルール</span><em></em></button></div>', who = `<ol class="seats group"></ol><div class="group"><label class="line me-name"><span>名前</span><input id="frname" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="名無し" value="${esc(name)}"></label></div>`, pass = /^\d{6}$/.test(R.code) && `${R.code.slice(0, 3)} ${R.code.slice(3)}`, invite = `<div class="inv">${pass ? `<div class="group"><button class="line pass" data-a="pass" aria-label="合言葉 ${[...R.code].join(' ')} をコピー"><span>合言葉</span><b class="num">${pass}</b>${COPY}</button></div>` : ''}<button class="go${ready ? '' : ' lime'}" data-a="invite">URLを送る</button></div>`;
     app.innerHTML = `${frBar('')}<h2 class="lob">${!ready ? '友達を待っています' : R.mine ? 'ゲームを選ぶ' : 'ホストが選んでいます'}</h2><p class="wait cut" hidden></p>${ready ? games + (R.mine ? '' : set) + who + invite : invite + who + games}`; live.textContent = $('.lob').textContent;
     const i = $('#frname'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { rename(i.value); save(); Friend.rename(data.name || '名無し'); }; if (name !== data.name) i.onchange(); frRoom(); frRule();
   }
@@ -580,7 +590,7 @@
     if (m.lobby && $('.seats')) {
       const l = Friend.people().filter(p => p.on).slice(0, 4), ready = l.length > 1; if (m.ready !== ready && !$('dialog[open]')) return frLobby();
       app.querySelectorAll('.frt .tile').forEach(b => { const k = b.dataset.g, many = k === 'poker' && l.length > 2; b.disabled = !ready || !R.mine || many; b.classList.toggle('on', ready && !R.mine && k === R.rule.g); b.querySelector('span').textContent = many ? '2人まで' : Friend.seats(k) + '人'; });
-      $('.seats').innerHTML = l.map(p => `<li><b>${esc(String(p.name))} <small>${[p.u === R.host && 'ホスト', p.u === R.uid && '自分'].filter(Boolean).join('・')}</small></b><span>持ち分 <b class="num">${num(Friend.chips(p.u))}</b></span></li>`).join(''); $('.play > [data-a=invite], [data-a=invite]').hidden = l.length > 3; $('.cut').hidden = !lost; $('.cut').textContent = lost;
+      $('.seats').innerHTML = l.map(p => `<li><b>${esc(String(p.name))} <small>${[p.u === R.host && 'ホスト', p.u === R.uid && '自分'].filter(Boolean).join('・')}</small></b><span>持ち分 <b class="num">${num(Friend.chips(p.u))}</b></span></li>`).join(''); $('.inv').hidden = l.length > 3; $('.cut').hidden = !lost; $('.cut').textContent = lost;
     } else if (m.foes && $('.offline')) { $('.offline').textContent = lost; m.foes.forEach((p, i) => $(m.game === 'poker' ? '.seat.foe' : `.f${i}`).classList.toggle('away', !!p.u && !(R.guests[p.u] && R.guests[p.u].on))); }
   }
   function frGame(x, go) { // 配られた。席は、自分が 0 になるように回す
@@ -854,10 +864,10 @@
     if (!b || b.getAttribute('aria-disabled') === 'true') return; const a = b.dataset.a;
     if (!['raise', 'pass', 'pos', 'cell', 'col', 'set'].includes(a)) S.tap();
     if (a === 'home') { calm = false; home(); scrollTo(0, 0); } else if (a === 'rk') { ranked = b.dataset.g; ranks(); $('.chips [aria-pressed=true]').focus({ preventScroll: true, focusVisible: false }); } else if (a === 'menu') menu(); else if (a === 'start') start(b.dataset.g);
-    else if (a === 'friend') frOpen(); else if (a === 'rules') frRules(); else if (a === 'frpick') frPick(b.dataset.g); else if (a === 'lobby') { if (Friend.room) frLobby(); else frOut(); }
+    else if (a === 'friend') frOpen(); else if (a === 'key') keyIn(); else if (a === 'pass') { const c = Friend.room.code; navigator.clipboard.writeText(c).then(() => { b.classList.add('ok'); live.textContent = 'コピーしました'; setTimeout(() => b.classList.remove('ok'), 1500); }, () => prompt('合言葉', c)); } else if (a === 'rules') frRules(); else if (a === 'frpick') frPick(b.dataset.g); else if (a === 'lobby') { if (Friend.room) frLobby(); else frOut(); }
     else if (a === 'frstart') { if (b.dataset.busy) return; const R = Friend.room; if (R && Friend.seats(R.rule.g) === 2 && Friend.people().filter(p => p.on).length > 2) { frLobby(); return FX.burst(`${GAMES[R.rule.g][0]}は 2人まで`); } b.dataset.busy = 1; Friend.start([0, 1, 2].map(() => P.names()[Math.floor(Math.random() * P.N)])).catch(() => { delete b.dataset.busy; }); }
     else if (a === 'leave') { if (Friend.room && Friend.room.mine && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '部屋を終わる'; b.classList.add('sure'); return; } Friend.leave(); frOut(); }
-    else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = '招待URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキドキバトルアーケード', text: '一緒に遊ぼう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
+    else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = 'URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキドキバトルアーケード', text: /^\d{6}$/.test(Friend.room.code) ? `一緒に遊ぼう。合言葉は ${Friend.room.code}` : '一緒に遊ぼう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
     else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
     else if (a === 'pick') choose(b.dataset.g); else if (a === 'rank') ranking(b.dataset.g);
     else if (a === 'bet') { data[b.dataset.g].bet = +b.dataset.i; save(); const c = b.closest('.bets'); c.querySelectorAll('[data-a="bet"]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }
