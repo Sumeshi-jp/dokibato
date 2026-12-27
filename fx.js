@@ -99,6 +99,10 @@
   // 音の準備。ブラウザは、画面を一度押すまで音を止めていることが多い
   function renew() { const c = ctx; ctx = master = null; if (c && c.state !== 'closed') c.close().catch(() => {}); return wake(); } // 音の装置が壊れたとき、作り直す
   function wake() { const A = root.AudioContext || root.webkitAudioContext; if (ctx && ctx.state === 'closed') ctx = master = null; if (!ctx && A) ctx = new A({ latencyHint: 'balanced' }); if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); return ctx; }
+  // Safari は、開いた画面の先頭のボタン（戻る など）に選択の枠を付ける。枠はキーボードで動かしているときだけ出す
+  const hand = document.documentElement.classList; hand.add('tap');
+  document.addEventListener('pointerdown', () => hand.add('tap'), true);
+  document.addEventListener('keydown', e => { if (e.key === 'Tab' || /^Arrow/.test(e.key) && !e.target.closest('input')) hand.remove('tap'); }, true);
   // 押した瞬間に必ず反応する
   document.addEventListener('pointerdown', e => {
     wake();
