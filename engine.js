@@ -395,27 +395,37 @@
   const people = {
     N: 50000, GAMES: ['poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo', 'gomoku', 'gravity'], cache: {},
     day: () => Math.floor(Date.now() / 864e5),
-    names() {
-      if (this.list) return this.list; const r = rng(20261226), pick = a => a[Math.floor(r() * a.length)], seen = new Set(), out = [];
-      const nick = 'haru ゆうた さとけん mimi たくみ なな りく あおい そうた ひなた れん ゆい かず まさ とも しん けんた みさき ryo kaito yuki sora rin taku nao leo kei jun ren hina mei aki shun riku momo koko moka luna noa kuro shiro tama ぽち みけ ちび もち おもち だいふく きなこ あんこ わさび しらす たこ いくら まぐろ さば ねぎ ごま みそ むぎ つむぎ こむぎ くるみ すず ゆず れもん もも りんご みかん ぶどう めろん バナナ プリン ラムネ ソーダ ココア もなか カヌレ マカロン クッキー ラテ モカ'.split(' ');
-      const head = '眠い 無敗の 夜の 朝の 週末 深夜の 本気の 元 暴走 謎の 通りすがり 赤い 青い 黒い 白い 最強 最弱 流浪の 孤高の 腹ペコ 強気な 弱気な 笑う 踊る 走る 二代目 自称 隣の 伝説の 省エネ'.split(' '), tail = 'ねこ いぬ クマ たぬき きつね パンダ ペンギン うさぎ カピバラ サメ タコ カニ カラス ハト ゴリラ 侍 忍者 店長 部長 先輩 後輩 博士 船長 係長 大家 おにぎり ラーメン カレー 餃子 寿司 焼肉 たい焼き 豆腐 納豆 こたつ 布団 自転車'.split(' ');
+    names() { // 8文字まで（人の名前と同じ）。ことばの組み合わせで5万個を重ならないように作り、数字が付くのは1〜2割だけ
+      if (this.list) return this.list; const r = rng(20261226), w = s => s.split(' '), pick = a => a[Math.floor(r() * a.length)], seen = new Set(), out = [];
+      const kana = w('ゆうた さとけん たくみ なな りく あおい そうた ひなた れん ゆい かず まさ とも しん けんた みさき はる はるか ゆき そら りん たく なお れお けい じゅん ひな めい あき しゅん りこ もえ こう だい しょう つばさ かい みなと あさひ いつき ゆうと はやと りょう たける ひろ よし のぶ てつ あや まい えり さき ちひろ かな みく ゆうな さくら ほのか みお つむぎ いろは すず ゆず こはる ひまり まお あんな のあ るな しおり まゆ なつき ちなつ こゆき わか みゆ かんな ゆずき かえで あかね すばる けいた しゅう がく じん たいが りゅう こうき なつ ふみ みつ やす とし あゆ あゆみ いくみ えみ えみり かおる かな子 きょう くみ けいこ ここな ことね さやか さゆ しずく すみれ せいや せな たまき ちえ ちか てる とうま ともや なお子 なぎ なるみ のりこ はじめ はづき ひかり ひさ ふうか ふうた ほたる まこと まな まりな まりん みう みさ みずき みほ もとき ゆうき ゆうじ ゆか ゆめ よしき らん りつ りな りほ るい るか れいな れな わたる ようた ようこ やまと むつみ まさき まさや たかし たくや だいち だいき そうま しんじ しょうた しおん こうた けんじ かずき かいと おさむ えいじ あつし');
+      const thing = w('ねこ いぬ クマ たぬき きつね パンダ ペンギン うさぎ カピバラ サメ タコ カニ カラス ハト ゴリラ ひつじ やぎ りす ラッコ アザラシ イルカ くじら フグ メダカ カメ とかげ もぐら ハリネズミ フクロウ インコ すずめ あひる 侍 忍者 店長 部長 先輩 博士 船長 係長 大家 おにぎり ラーメン カレー 餃子 寿司 焼肉 たい焼き 豆腐 納豆 こたつ 布団 自転車 だいふく きなこ あんこ わさび しらす いくら まぐろ さば ねぎ ごま みそ むぎ くるみ れもん りんご みかん ぶどう めろん バナナ プリン ラムネ ソーダ ココア もなか カヌレ マカロン クッキー ラテ モカ うどん そば からあげ コロッケ とんかつ たまご 牛乳 チーズ パン ポテト せんべい どら焼き 羊羹 抹茶 麦茶 コーヒー 枕 毛布 くつした めがね 消しゴム えんぴつ 電車 バス 灯台 銭湯 縁側 満月 三日月 流れ星 夕焼け 入道雲 雪だるま どんぐり サボテン たんぽぽ ひまわり きのこ');
+      const head = w('眠い 無敗の 夜の 朝の 週末 深夜の 本気の 元 暴走 謎の 赤い 青い 黒い 白い 最強 最弱 流浪の 孤高の 腹ペコ 強気な 弱気な 笑う 踊る 走る 二代目 自称 隣の 伝説の 省エネ 丸い 小さい でかい 迷子の 寝坊 休日の 雨の日 冬の 夏の 静かな 陽気な 旅する 歌う 泳ぐ 飛べない 見習い 気まぐれ のんびり 焦げた 冷えた ただの'), tail = w('さん くん ちゃん 丸 太郎 姫 王 改 っち たん ぴ りん まる 氏 殿 ぽん のすけ 坊 兄 吉');
+      const spot = w('森 里 国 丘 家 夢 空 歌 海 町 庭 友 弟子 親分 神 王 民 星 朝 夜 旅 国王 手 味 しっぽ 気持ち 恩返し 逆襲 休日 秘密 ひとりごと');
+      const at = w('休止中 初心者 復帰勢 眠い 無言 練習中 修行中 社会人 学生 主婦 夜勤 通勤中 昼休み 札幌 仙台 東京 横浜 名古屋 京都 大阪 神戸 広島 福岡 沖縄 猫派 犬派 筋トレ 禁酒中 育児中 低浮上 エンジョイ まったり 本気 負け越し');
+      const en = w('haru ryo kaito yuki sora rin taku nao leo kei jun ren hina mei aki shun riku momo koko luna noa kuro shiro tama yuma sena toma mio rei kai ken dai go mi yu to saku nagi umi yama kaze hoshi tsuki neko inu kuma tori moka mocha latte milk mint lime plum fuji nori sato mori kawa ito abe ono'), en2 = w('chan kun san pon maru cat dog fox bear bird moon star sky sea rain snow neko inu kuma tea rice soda pan man boy ta to ya ki mi na ne no ri ka ko x zz jp games play');
+      const two = n => String(n).padStart(2, '0'), digits = () => { const k = r(), n = m => 1 + Math.floor(r() * m); return k < .3 ? n(9) : k < .62 ? two(n(99)) : k < .72 ? n(899) + 100 : k < .92 ? two(n(12)) + two(n(28)) : 1985 + n(30); }; // 1けた・2けた・3けた・誕生日・年
+      let numbered = r() < .15; // この人に数字を付けるか。重なって引き直しても変えない
       while (out.length < this.N) {
-        const k = r(); let s = k < .05 ? pick(nick) : k < .62 ? pick(nick) + Math.floor(r() * 1000) : k < .84 ? pick(nick) + '_' + pick('abcdefghijklmnopqrstuvwxyz'.split('')) + Math.floor(r() * 100) : k < .92 ? pick(nick) + pick(['さん', 'くん', '丸', '太郎', '姫', '王', '改', '@休止中']) : pick(head) + pick(tail);
-        if (seen.has(s)) s += Math.floor(r() * 1e4); if (s.length > 10 || seen.has(s)) continue; seen.add(s); out.push(s);
+        const k = r(), s = numbered ? pick(r() < .6 ? en : r() < .7 ? kana : thing) + digits() : k < .06 ? pick(kana) : k < .1 ? pick(thing) : k < .13 ? pick(en) : k < .3 ? pick(kana) + pick(tail) : k < .38 ? pick(thing) + pick(tail) : k < .54 ? pick(kana) + pick(thing) : k < .68 ? pick(head) + pick(thing) : k < .78 ? pick(kana) + '@' + pick(at) : k < .86 ? pick(thing) + 'の' + pick(spot) : pick(en) + pick(['', '', '_', '.']) + pick(r() < .7 ? en2 : en);
+        if (s.length > 8 || seen.has(s)) continue; seen.add(s); out.push(s); numbered = r() < .15;
       }
       return this.list = out;
     },
     // そのゲームの全員のレート。真ん中は1000。1万位が1500くらい、1位が5000くらいになるように上だけ遠くまで広げる。日ごとに少し動く
     table(game, day = this.day()) {
-      const key = game + day; if (this.cache[key]) return this.cache[key]; const r = rng(7919 * (this.GAMES.indexOf(game) + 1)), rate = new Int32Array(this.N), order = new Uint32Array(this.N);
+      const key = game + day; if (this.cache[key]) return this.cache[key]; if (game === 'total') return this.cache[key] = this.sum(day); const r = rng(7919 * (this.GAMES.indexOf(game) + 1)), rate = new Int32Array(this.N), order = new Uint32Array(this.N);
       const zs = new Float64Array(this.N); let hi = 0; for (let i = 0; i < this.N; i++) { zs[i] = Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r()); hi = Math.max(hi, zs[i]); }
       const q = .8416, b = (4000 / hi - 500 / q) / (hi * hi - q * q), a = 500 / q - b * q * q; // 上から2割（q）で+500、いちばん上（hi）で+4000を通る曲線
       for (let i = 0; i < this.N; i++) { const z = zs[i]; rate[i] = Math.round(1000 + (z > 0 ? z * (a + b * z * z) : 450 * (z - .15 * z * z)) + 30 * Math.sin(i * 1.7 + day * .9)); order[i] = i; }
       order.sort((a, b) => rate[b] - rate[a] || a - b); return this.cache[key] = { rate, order };
     },
+    sum(day) { // 総合。全ゲームのレートの合計で並べる
+      const all = this.GAMES.map(g => this.table(g, day).rate), rate = new Int32Array(this.N).map((_, i) => all.reduce((a, v) => a + v[i], 0)); return { rate, order: new Uint32Array(this.N).map((_, i) => i).sort((a, b) => rate[b] - rate[a] || a - b) };
+    },
     above(game, rate) { const { rate: v, order: o } = this.table(game); let a = 0, b = this.N; while (a < b) { const c = (a + b) >> 1; if (v[o[c]] > rate) a = c + 1; else b = c; } return a; }, // 自分より上の人数
     rank(game, rate) { return this.above(game, rate) + 1; },
     get(game, id) { // 名前・レート・戦績・性格。勝率はレートが高いほど少し高い
+      if (game === 'total') return this.GAMES.map(g => this.get(g, id)).reduce((a, x) => ({ ...a, rate: a.rate + x.rate, win: a.win + x.win, lose: a.lose + x.lose }));
       const rate = this.table(game).rate[id], q = rng(id * 5 + this.GAMES.indexOf(game) + 11), n = Math.round(12 + 900 * q() ** 3 + Math.abs(rate - 1000) / 8), win = Math.round(n * clamp(.5 + (rate - 1000) / 14000 + (q() - .5) * .06, .2, .8)); return { id, name: this.names()[id], rate, win, lose: n - win, style: id % 4 };
     },
     // レートの近い相手（±50）。少なければ、いちばん近い10人から選ぶ

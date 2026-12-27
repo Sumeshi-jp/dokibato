@@ -4,7 +4,7 @@
   const E = RateEngine, { S } = FX, app = document.getElementById('app'), live = document.getElementById('live');
   const $ = s => app.querySelector(s), KEY = 'rate-battle-v1', clamp = E.clamp;
   const GAMES = { poker: ['ポーカー'], daifugo: ['大富豪'], blackjack: ['ブラックジャック'], hilo: ['ハイ＆ロー'], bomb: ['爆弾チキン'], market: ['ひとり相場'], gomoku: ['五目ならべ'], gravity: ['グラビティ'] };
-  const P = E.people, N = RateNet, TOP = 10000; // 順位が出るのは1万位以内
+  const P = E.people, N = RateNet, TOP = 10000, SHOW = 100; // 順位が出るのは1万位以内。順位表に並べるのは上位100人
   let data = load(), last = null, m = null, r = null, clock = null, limit = null; FX.mute(data.muted); BGM.on(data.bgm);
 
   function load() {
@@ -100,17 +100,17 @@
     d.innerHTML = `<h2>今日のお題</h2><ol>${Daily.list(data).map(x => `<li class="${x.now === x.need ? 'here' : ''}"><span>${x.text}</span><b class="num">${x.now}/${x.need}</b></li>`).join('')}</ol>${best.length ? `<h2>最高連勝</h2><ol>${best.map(k => `<li><span>${GAMES[k][0]}</span><b class="num">${data[k].best}</b></li>`).join('')}</ol>` : ''}<button>閉じる</button>`;
     document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
   }
-  function ranking(k) { // 上位10人と、1万位以内なら自分の前後。ボットと本物の人を合わせて並べる
-    const g = data[k], { order } = P.table(k), a = P.above(k, g.rate), bots = (i, j) => [...order.slice(Math.max(0, i), j)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose };
+  function ranking(k) { // 上位100人と、1万位以内なら自分の前後。ボットと本物の人を合わせて並べる
+    const g = mine(k), { order } = P.table(k), a = P.above(k, g.rate), bots = (i, j) => [...order.slice(Math.max(0, i), j)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose };
     const sort = l => l.sort((x, y) => y.rate - x.rate || !!y.me - !!x.me), row = (p, n) => `<li class="${p.me ? 'here' : ''}"><b class="num">${n}</b><span>${esc(p.name) || '名無し'}<small>${p.win}勝 ${p.lose}敗</small></span><b class="num">${num(p.rate)}</b></li>`;
     const list = net => {
-      const me = a + N.above(k) + 1, top = sort([...bots(0, 10), ...net.top, ...(me <= 10 ? [self] : [])]).slice(0, 10).map((p, i) => row(p, i + 1)).join('');
-      if (me <= 10) return top; if (me > TOP) return `${top}<li class="gap">…</li>${row(self, '圏外')}`;
+      const me = a + N.above(k) + 1, top = sort([...bots(0, SHOW), ...net.top, ...(me <= SHOW ? [self] : [])]).slice(0, SHOW).map((p, i) => row(p, i + 1)).join('');
+      if (me <= SHOW) return top; if (me > TOP) return `${top}<li class="gap">…</li>${row(self, '圏外')}`;
       const up = sort([...bots(a - 3, a), ...net.up]).slice(-3), down = sort([...bots(a, a + 3), ...net.down]).slice(0, 3);
-      return `${top}<li class="gap">…</li>${[...up, self, ...down].map((p, i) => [p, me - up.length + i]).filter(([, n]) => n > 10).map(([p, n]) => row(p, n)).join('')}`;
+      return `${top}<li class="gap">…</li>${[...up, self, ...down].map((p, i) => [p, me - up.length + i]).filter(([, n]) => n > SHOW).map(([p, n]) => row(p, n)).join('')}`;
     };
-    const d = document.createElement('dialog'); d.className = 'help ranks'; d.innerHTML = `<h2>${GAMES[k][0]}</h2><ol>${list({ top: [], up: [], down: [] })}</ol><button>閉じる</button>`; document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
-    N.around(k, g.rate).then(net => { if (d.open) d.querySelector('ol').innerHTML = list(net); }).catch(() => {});
+    const d = document.createElement('dialog'); d.className = 'help ranks'; d.innerHTML = `<h2>${k === 'total' ? '総合' : GAMES[k][0]}</h2><ol>${list({ top: [], up: [], down: [] })}</ol><button>閉じる</button>`; document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
+    N.around(k, g.rate, bots(SHOW - 1, SHOW)[0].rate, SHOW).then(net => { if (d.open) d.querySelector('ol').innerHTML = list(net); }).catch(() => {});
   }
   function choose(k) { // タイルを押すと、下から賭ける数（倍率）と「勝負」が出る。遊びモードは選ぶものがないので、すぐ始まる
     if (play) return start(k);
@@ -169,17 +169,17 @@
     d.className = 'menu stat'; d.setAttribute('aria-label', k ? `${GAMES[k][0]}の戦績` : '戦績');
     d.innerHTML = `<div class="top"><button class="nav">戻る</button></div><h2>${k ? GAMES[k][0] : '戦績'}</h2>${k ? '' : `<p class="owner">${myName()}</p>`}
       ${a.n ? `<div class="rate"><p><b class="num">${pct(a)}</b><span>勝率</span></p><div><i style="width:${a.pct || 0}%"></i></div><p class="wl"><span>${a.win}勝</span><span>${a.lose}敗</span></p></div>` : '<p class="yet">まだ対戦なし</p>'}
-      <div class="group"><div class="line"><span>最高連勝</span><em class="num">${a.best}</em></div>${k ? `<button class="line more" data-rank="${k}"><span>順位</span><em class="num">${place(k)}</em></button>` : `<div class="line"><span>お題の連続クリア</span><em class="num">${Daily.days(data)}日</em></div>`}</div>
+      <div class="group"><div class="line"><span>最高連勝</span><em class="num">${a.best}</em></div><button class="line more" data-rank="${k || 'total'}"><span>${k ? '順位' : '総合順位'}</span><em class="num">${place(k || 'total')}</em></button>${k ? '' : `<div class="line"><span>お題の連続クリア</span><em class="num">${Daily.days(data)}日</em></div>`}</div>
       ${k ? `<h3>レートの推移</h3><div class="graph">${hist.length > 1 ? '' : `<p class="none">次の対戦から記録します<b class="num">${num(data[k].rate)}</b></p>`}</div>` : `<h3>ゲーム別</h3><div class="group">${rows()}</div>`}
       <h3>最近の試合</h3>${games ? `<div class="group">${games}</div>` : '<p class="none">まだ記録がありません</p>'}`;
     document.body.append(d); if (hist.length > 1) Stats.chart(d.querySelector('.graph'), hist, num);
-    d.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.tap(); if (b.className === 'nav') d.close(); else if (b.dataset.k) record(b.dataset.k); else if (b.dataset.rank) ranking(k); };
+    d.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.tap(); if (b.className === 'nav') d.close(); else if (b.dataset.k) record(b.dataset.k); else if (b.dataset.rank) ranking(b.dataset.rank); };
     d.onclose = () => d.remove(); d.showModal(); d.querySelector('.nav').focus({ focusVisible: false });
-    if (k) N.count(k, data[k].rate).then(() => { if (d.open) d.querySelector('[data-rank] em').textContent = place(k); }).catch(() => {});
+    const q = k || 'total'; N.count(q, mine(q).rate).then(() => { if (d.open) d.querySelector('[data-rank] em').textContent = place(q); }).catch(() => {});
   }
   function menu() { // 右から出るメニュー。名前・音・ゲームごとの成績（押すと順位）・リセット。閉じるときに保存する
     const d = document.createElement('dialog'); d.className = 'menu'; d.setAttribute('aria-label', 'メニュー');
-    const recs = () => Object.keys(GAMES).map(k => `<button class="line more" data-k="${k}"><span>${GAMES[k][0]}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><em class="num">${place(k)}</em></button>`).join('');
+    const recs = () => `<button class="line more" data-k="total"><span>総合<small>レート合計 ${num(mine('total').rate)}</small></span><em class="num">${place('total')}</em></button>` + Object.keys(GAMES).map(k => `<button class="line more" data-k="${k}"><span>${GAMES[k][0]}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><em class="num">${place(k)}</em></button>`).join('');
     d.innerHTML = `<div class="top"><button class="x">完了</button></div><h2>メニュー</h2><div class="group"><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>効果音</span><i class="sw"></i></button><button class="line" id="bgm" role="switch" aria-checked="${data.bgm}"><span>BGM</span><i class="sw"></i></button><button class="line more" id="stat"><span>戦績</span></button>${Login.on() ? `<button class="line more" id="goo"><span>Googleログイン</span><em>${Login.user ? 'ログイン中' : ''}</em></button>` : ''}<button class="line more" id="carry"><span>記録の引き継ぎ</span></button></div><h3>順位</h3><div class="group recs">${recs()}</div><h3>ルール</h3><nav class="group">${Object.keys(GAMES).map(k => `<a class="line" href="rules/${k}.html">${GAMES[k][0]}</a>`).join('')}<a class="line" href="about.html">このサイトについて</a></nav><div class="group"><button id="wipe" class="line">レートを全部1000に戻す</button></div><p class="sub">対戦相手と順位にはボットを含みます</p>`;
     document.body.append(d); const el = s => d.querySelector(s); let sure = false;
     d.onclick = e => {
@@ -193,7 +193,7 @@
     };
     el('#name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); };
     d.onclose = () => { rename(el('#name').value); save(); d.remove(); if (!m) at(); }; d.showModal(); el('.x').focus({ focusVisible: false });
-    Promise.all(Object.keys(GAMES).map(k => N.count(k, data[k].rate))).then(() => { if (d.open) el('.recs').innerHTML = recs(); }).catch(() => {});
+    Promise.all(['total', ...Object.keys(GAMES)].map(k => N.count(k, mine(k).rate))).then(() => { if (d.open) el('.recs').innerHTML = recs(); }).catch(() => {});
   }
   function hello() { // ニックネームは必須。決めるまで閉じない
     const d = document.createElement('dialog'); d.className = 'choose hello'; d.setAttribute('aria-label', 'ニックネーム');
@@ -203,7 +203,9 @@
     d.onclose = () => { d.remove(); if (!data.name) return hello(); save(); { N.push(data); if (Friend.room) Friend.rename(data.name); const f = $('#frname'); if (f) f.value = data.name; } if (m && m.lobby) frRoom(); signup(); }; d.showModal();
   }
   let lastFoe = -1;
-  const place = k => { const n = P.rank(k, data[k].rate) + N.above(k); return n <= TOP ? `${num(n)}位` : '圏外'; };
+  // 'total' は総合（全ゲームのレートと勝敗の合計）
+  const mine = k => k === 'total' ? Object.keys(GAMES).reduce((a, x) => ({ rate: a.rate + data[x].rate, win: a.win + data[x].win, lose: a.lose + data[x].lose }), { rate: 0, win: 0, lose: 0 }) : data[k];
+  const place = k => { const n = P.rank(k, mine(k).rate) + N.above(k); return n <= TOP ? `${num(n)}位` : '圏外'; };
   function start(game) {
     if (waits()) return home();
     scrollTo(0, 0);

@@ -43,7 +43,8 @@ function bomb(name, hold, sk = 1) {
 bomb('すぐ渡す', () => .8); bomb('ずっと持つ', () => 99); bomb('2秒ずつ', () => 2);
 bomb('序盤だけ長く', t => t < 1 ? 5 : t < 9 ? 2 : .8); bomb('一番得な持ち方', (t, a, b, r) => B.hold(r, t, a, b));
 for (const x of [600, 1000, 1600, 2200, 2800]) { const s = require('../engine.js').skill(x); poker(`よく考える（相手${x}）`, think, undefined, s); bomb(`一番得な持ち方（相手${x}）`, (t, a, b, r) => B.hold(r, t, a, b), s); bomb(`2秒ずつ（相手${x}）`, () => 2, s); }
-{ const r = rng(7), P = require('../engine.js').people; assert.strictEqual(new Set(P.names()).size, P.N); for (const g of P.GAMES) { let last = 1e9; for (const x of [-9000, -800, 0, 1000, 2500, 9000]) { const k = P.rank(g, x); assert(k <= last && k >= 1 && k <= P.N + 1); last = k; for (let n = 0; n < 200; n++) { const f = P.find(r, g, x); assert(f.name && f.win >= 0 && f.lose >= 0 && (Math.abs(x) > 1000 || Math.abs(f.rate - x) <= 50)); } } } }
+{ const r = rng(7), P = require('../engine.js').people; assert.strictEqual(new Set(P.names()).size, P.N); { const n = P.names().filter(s => /\d/.test(s)).length / P.N; assert(P.names().every(s => s.length <= 8) && n > .1 && n < .2); } for (const g of P.GAMES) { let last = 1e9; for (const x of [-9000, -800, 0, 1000, 2500, 9000]) { const k = P.rank(g, x); assert(k <= last && k >= 1 && k <= P.N + 1); last = k; for (let n = 0; n < 200; n++) { const f = P.find(r, g, x); assert(f.name && f.win >= 0 && f.lose >= 0 && (Math.abs(x) > 1000 || Math.abs(f.rate - x) <= 50)); } } } }
+{ const P = require('../engine.js').people, { rate, order } = P.table('total'), x = P.get('total', order[0]); assert.strictEqual(x.rate, P.GAMES.reduce((a, g) => a + P.get(g, order[0]).rate, 0)); for (let i = 1; i < P.N; i++) assert(rate[order[i - 1]] >= rate[order[i]]); assert.strictEqual(P.rank('total', x.rate), 1); } // 総合は全ゲームの合計
 
 function market(name, f, rate = 1000) {
   const r = rng(3), K = 6000; let sum = 0, win = 0; const all = [];

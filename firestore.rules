@@ -7,12 +7,14 @@ service cloud.firestore {
       function rate(v) { return v is int && v >= -1000000 && v <= 1000000; }
       function valid() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['name', 'poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo', 'gomoku', 'gravity', 'rec', 'at'])
+        return d.keys().hasOnly(['name', 'poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo', 'gomoku', 'gravity', 'total', 'rec', 'at'])
           && d.name is string && d.name.size() <= 8
           && rate(d.poker) && rate(d.blackjack) && rate(d.hilo) && rate(d.bomb) && rate(d.market)
           && (('gomoku' in d && 'gravity' in d && 'daifugo' in d && rate(d.gomoku) && rate(d.gravity) && rate(d.daifugo) && d.rec.size() == 16)
             || (!('gomoku' in d) && !('gravity' in d) && 'daifugo' in d && rate(d.daifugo) && d.rec.size() == 12)
             || (!('gomoku' in d) && !('gravity' in d) && !('daifugo' in d) && d.rec.size() == 10)) // ゲームが増える前の版からも保存できる
+          && (!('total' in d) || ('gomoku' in d && 'gravity' in d && 'daifugo' in d // 総合順位用の合計。8ゲームの合計と同じでなければ断る。ない版からも保存できる
+            && d.total == d.poker + d.blackjack + d.hilo + d.bomb + d.market + d.daifugo + d.gomoku + d.gravity))
           && d.rec is list
           && d.at == request.time;
       }

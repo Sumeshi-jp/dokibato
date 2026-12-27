@@ -25,8 +25,8 @@ const RateNet = (function () {
     })().catch(e => { ready = null; throw e; });
   }
   const int = v => Number.isFinite(+v) ? Math.trunc(+v) : 0;
-  const person = (d, game) => { const x = d.data(), i = GAMES.indexOf(game) * 2, rec = Array.isArray(x.rec) ? x.rec : []; return { real: 1, id: d.id, name: String(x.name || '').slice(0, 8), rate: int(x[game]), win: int(rec[i]), lose: int(rec[i + 1]) }; };
-  const pack = data => { const doc = { name: data.name, rec: GAMES.flatMap(k => [data[k].win, data[k].lose]) }; for (const k of GAMES) doc[k] = data[k].rate; return doc; };
+  const person = (d, game) => { const x = d.data(), i = GAMES.indexOf(game) * 2, rec = Array.isArray(x.rec) ? x.rec : [], n = j => game === 'total' ? total(rec.filter((_, k) => k % 2 === j)) : int(rec[i + j]); return { real: 1, id: d.id, name: String(x.name || '').slice(0, 8), rate: int(x[game]), win: n(0), lose: n(1) }; };
+  const pack = data => { const doc = { name: data.name, rec: GAMES.flatMap(k => [data[k].win, data[k].lose]) }; for (const k of GAMES) doc[k] = data[k].rate; doc.total = GAMES.reduce((a, k) => a + data[k].rate, 0); return doc; }; // total＝総合順位用の合計
   const mark = x => JSON.stringify([x.name, x.rec, GAMES.map(k => x[k])]), total = rec => (Array.isArray(rec) ? rec : []).reduce((a, b) => a + int(b), 0);
   // サーバーの記録が、この端末から最後に送ったものと違えば、別の端末で遊んだということ。試合数が多い方を残す
   const newer = (data, x) => mark(x) !== data.sent && total(x.rec) >= total(pack(data).rec) && mark(x) !== mark(pack(data));
@@ -66,11 +66,11 @@ const RateNet = (function () {
     const key = `${game}${rate}`; if (seen[game] && seen[game].key === key && Date.now() - seen[game].at < 3e5) return above[game];
     const c = await connect(), s = await c.f.getCount(c.f.query(c.all, c.f.where(game, '>', rate))); seen[game] = { key, at: Date.now() }; return above[game] = s.data().count;
   }
-  // 上位10人と、自分のすぐ上と下の3人ずつ（自分は除く）
-  async function around(game, rate) {
+  // 上位 n 人と、自分のすぐ上と下の3人ずつ（自分は除く）。floor＝ボットだけで並べたときの n 位のレート。届かない人は載らないので読まない
+  async function around(game, rate, floor, n) {
     const key = `${game}${rate}`; if (cache[key] && Date.now() - cache[key].at < 3e5) return cache[key].v;
     const c = await connect(), { query, where, orderBy, limit, getDocs } = c.f, get = async (...q) => (await getDocs(query(c.all, ...q))).docs.filter(d => d.id !== c.uid).map(d => person(d, game));
-    const [top, up, down] = await Promise.all([get(orderBy(game, 'desc'), limit(11)), get(where(game, '>', rate), orderBy(game), limit(4)), get(where(game, '<=', rate), orderBy(game, 'desc'), limit(4))]);
+    const [top, up, down] = await Promise.all([get(where(game, '>=', floor), orderBy(game, 'desc'), limit(n + 1)), get(where(game, '>', rate), orderBy(game), limit(4)), get(where(game, '<=', rate), orderBy(game, 'desc'), limit(4))]);
     await count(game, rate); return (cache[key] = { at: Date.now(), v: { top, up, down } }).v;
   }
   // 来た日の記録（visit.js）。レートとは別の場所に置くので、失敗してもレートの保存には影響しない
