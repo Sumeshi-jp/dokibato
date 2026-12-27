@@ -23,7 +23,7 @@ const Login = (function () {
     };
     view(); document.body.append(d);
     d.onclick = async e => {
-      const b = e.target.closest('button'); if (b && b.className === 'x') { if (must) skip = true; return d.close(); } if (e.target === d) { if (!must) d.close(); return; } if (!b || busy || !act[b.dataset.a]) return; busy = true; FX.S.tap();
+      const b = e.target.closest('button'); if (b && b.classList.contains('x')) { if (must) skip = true; return d.close(); } if (e.target === d) { if (!must) d.close(); return; } if (!b || busy || !act[b.dataset.a]) return; busy = true; FX.S.tap();
       try { await act[b.dataset.a](); } catch (x) { say(x && x.code === 'auth/popup-blocked' ? '窓が開けませんでした。もう一度押してください' : 'つながりませんでした。少し待って、もう一度押してください'); if (must) el('.x').hidden = false; } busy = false;
     };
     if (must) { d.setAttribute('closedby', 'none'); d.addEventListener('cancel', e => e.preventDefault()); } d.onclose = () => d.remove(); d.showModal(); (d.querySelector('.x:not([hidden])') || d.querySelector('button')).focus({ focusVisible: false }); if (!inApp) G.user().then(u => { if (!!u !== !!user) { user = u; if (d.open && !busy) view(); } }).catch(() => {});

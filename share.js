@@ -20,7 +20,7 @@ const Share = (function () {
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { return await navigator.share({ files: [file], text: words }); } catch (e) { if (e.name === 'AbortError') return; } } // 送れなかったときは、下の画面を出す
     const d = document.createElement('dialog'), url = URL.createObjectURL(blob); d.className = 'help send'; d.setAttribute('aria-label', '結果を送る');
     d.innerHTML = `<img src="${url}" width="1200" height="630" alt=""><a class="btn" href="${url}" download="dokidoki-battle.png">画像を保存</a><a class="btn" href="https://x.com/intent/post?text=${encodeURIComponent(words)}" target="_blank" rel="noopener">Xに投稿</a><button data-copy>文をコピー</button><button class="x">閉じる</button>`; d.querySelector('img').alt = text(x);
-    document.body.append(d); d.onclick = e => { const b = e.target.closest('button'); if (e.target === d || b && b.className === 'x') return d.close(); if (b) navigator.clipboard.writeText(words).then(() => { b.textContent = 'コピーしました'; }, () => prompt('この文を送ってください', words)); };
+    document.body.append(d); d.onclick = e => { const b = e.target.closest('button'); if (e.target === d || b && b.classList.contains('x')) return d.close(); if (b) navigator.clipboard.writeText(words).then(() => { b.textContent = 'コピーしました'; }, () => prompt('この文を送ってください', words)); };
     d.onclose = () => { d.remove(); URL.revokeObjectURL(url); }; d.showModal();
   }
   return { open, image, text };

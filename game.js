@@ -99,7 +99,7 @@
     d.innerHTML = `<h2>記録の引き継ぎ</h2><h3>前の端末</h3><p class="code num" hidden></p><button id="out">コードを出す</button><h3>新しい端末</h3><input id="code" maxlength="14" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-label="引き継ぎコード" placeholder="コードを入れる"><button id="in">引き継ぐ</button><p class="msg" role="status"></p><button class="x">閉じる</button>`;
     document.body.append(d); const msg = x => { el('.msg').textContent = x; }, box = el('#code'); box.oninput = () => { sure = false; el('#in').textContent = '引き継ぐ'; };
     d.onclick = async e => {
-      const b = e.target.closest('button'); if (e.target === d || b && b.className === 'x') return d.close(); if (!b || busy) return; S.tap(); msg('');
+      const b = e.target.closest('button'); if (e.target === d || b && b.classList.contains('x')) return d.close(); if (!b || busy) return; S.tap(); msg('');
       if (b.id === 'out') {
         if (b.dataset.c) { try { await navigator.clipboard.writeText(b.dataset.c); msg('コピーしました'); } catch { msg('コピーできませんでした'); } return; }
         busy = true; msg('コードを作っています'); try { const c = (await Friend.carryOut(packed())).match(/.{4}/g).join('-'); el('.code').textContent = c; el('.code').hidden = false; b.dataset.c = c; b.textContent = 'コードをコピー'; msg('24時間以内に、1回だけ使えます'); } catch { msg('コードを作れませんでした。電波を確かめてください'); } busy = false;
@@ -129,7 +129,7 @@
   }
   function ranking(k) { // 賭けの画面と戦績から、1つのゲームのランキングを下から出す
     const d = document.createElement('dialog'); d.className = 'help ranks'; d.innerHTML = `<h2>${k === 'total' ? '総合' : GAMES[k][0]}</h2><div class="in"></div><button class="x">閉じる</button>`;
-    document.body.append(d); rankList(k, d.querySelector('.in')); d.onclose = () => d.remove(); d.showModal(); d.onclick = e => { if (e.target === d || e.target.closest('.x')) d.close(); };
+    document.body.append(d); rankList(k, d.querySelector('.in')); const done = layer(() => d.close()); d.onclose = () => { done(); d.remove(); }; d.showModal(); d.onclick = e => { if (e.target === d || e.target.closest('.x')) d.close(); };
   }
   function choose(k) { // タイルを押すと、下から賭ける数（倍率）と「勝負」が出る。フリーは選ぶものがないので、すぐ始まる
     if (waits()) { calm = false; return signup(); } if (play) return start(k);
@@ -243,8 +243,8 @@
   function record(k) {
     const d = document.createElement('dialog'), hist = data[k].hist || []; d.className = 'menu stat'; d.setAttribute('aria-label', `${GAMES[k][0]}の戦績`);
     d.innerHTML = `<div class="top"><button class="nav">戻る</button></div><h2>${GAMES[k][0]}</h2>${stats(k)}`; document.body.append(d); if (hist.length > 1) Stats.chart(d.querySelector('.graph'), hist, num);
-    d.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.tap(); if (b.className === 'nav') d.close(); else if (b.dataset.rank) ranking(b.dataset.rank); };
-    d.onclose = () => d.remove(); d.showModal(); d.querySelector('.nav').focus({ focusVisible: false }); placed(d, k);
+    d.onclick = e => { const b = e.target.closest('button'); if (!b) return; S.tap(); if (b.classList.contains('nav')) d.close(); else if (b.dataset.rank) ranking(b.dataset.rank); };
+    const done = layer(() => d.close()); d.onclose = () => { done(); d.remove(); }; d.showModal(); d.querySelector('.nav').focus({ focusVisible: false }); placed(d, k);
   }
   const placed = (box, k) => N.count(k, mine(k).rate).then(() => { if (box.isConnected) box.querySelector('[data-rank] em').textContent = place(k); }).catch(() => {}); // 本物の人を数え終わったら、何位かを直す
   function account() { // アカウントのタブ。戦績と、名前・ログイン・引き継ぎ・リセット
