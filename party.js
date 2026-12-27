@@ -45,7 +45,8 @@ const Party = (function () {
     ['どのくらいの間隔で行く？', '行く前の気分は？', '座っている間は何をする？'], ['いつ飲む？', '何に入れる？', '1日にどのくらい飲む？'], ['泣いた？', '何を着た？', '校長先生の話は覚えている？'], ['なれるならなりたい？', '得意そうなことは？', '今の時代にいたら何をする？']
   ];
   const LONG = 12, VOTE = 45, GUESS = 60, LATE = 1500, TALK = [2, 3, 5]; // 言葉の長さ、投票と答えの秒数、遅れて届く分を待つミリ秒、話す時間（分）
-  const tidy = v => typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '')].slice(0, LONG).join('').trim() : '';
+  const tidy = (v, n = LONG) => typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '')].slice(0, n).join('').trim() : '';
+  const ASK = [24, 8, 8], topic = l => { if (!Array.isArray(l)) return null; const t = ASK.map((n, i) => tidy(l[i], n)); return t[0] ? [t[0], t[1] || '小さい', t[2] || '大きい'] : null; }; // 自分たちで決めるお題。両端の言葉は空でもよい
   const plain = v => v.normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 96)).replace(/[\s・･ー\-‐—–〜~、。.,!?]/g, ''); // 答え合わせ：カタカナとひらがな、記号の違いは同じとみなす
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
   const shuffle = (rnd, a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -55,18 +56,18 @@ const Party = (function () {
   const secret = {
     min: 2, max: 10, count: TOPICS.length,
     deal(rnd, n, skip = []) { const t = pick(rnd, TOPICS.length, skip), x = shuffle(rnd, Array.from({ length: 100 }, (_, i) => i + 1)).slice(0, n); return { id: t, d: { x }, hands: x.map(v => ({ n: v, t: TOPICS[t] })) }; },
-    load: n => ({ n, order: [], words: Array(n).fill(''), q: Array(n).fill(0), x: null, over: false }),
+    load: n => ({ n, order: [], words: Array(n).fill(''), q: Array(n).fill(0), x: null, t: null, tv: 0, over: false }), // t＝途中で変えたお題（なければ配られたもの）、tv＝変えた回数
     // io：host＝部屋の主の席、move(i)＝席 i が最後に送ったもの、here(i)＝つながっているか、now＝サーバーの時刻
     next(g, d, io) {
       if (g.over) return null;
       for (let i = 0; i < g.n; i++) {
-        const c = io.move(i); if (!c) continue;
+        const c = io.move(i); if (!c || (c.tv || 0) !== g.tv) continue; /* お題が変わる前に送られたものは使わない */ const t = topic(c.tp); if (t) return { t: 't', s: i, c: t };
         if (typeof c.w === 'string' && tidy(c.w) !== g.words[i]) return { t: 'w', s: i, c: tidy(c.w) };
         if (int(c.q, 1, 1e6) && c.q > g.q[i] && int(c.p, -1, g.n)) { const o = g.order.filter(s => s !== i); if (c.p >= 0) o.splice(c.p, 0, i); return { t: 'o', s: i, q: c.q, o }; } // p＝置く場所（-1 は手元に戻す）。q は何回目の移動か
       }
       const h = io.move(io.host); return h && h.open === 1 && g.order.length > 1 ? { t: 'r', x: d.x, z: 1 } : null;
     },
-    apply(g, e) { if (e.t === 'w') g.words[e.s] = e.c; else if (e.t === 'o') { g.order = e.o; g.q[e.s] = e.q; } else if (e.t === 'r') { g.x = e.x; g.over = true; } },
+    apply(g, e) { if (e.t === 't') { g.t = e.c; g.tv++; g.order = []; g.words = Array(g.n).fill(''); } else if (e.t === 'w') g.words[e.s] = e.c; else if (e.t === 'o') { g.order = e.o; g.q[e.s] = e.q; } else if (e.t === 'r') { g.x = e.x; g.over = true; } },
     misses(g) { let top = 0; return g.order.filter(s => { const bad = g.x[s] < top; top = Math.max(top, g.x[s]); return bad; }); } // 前に、もっと大きい数字が出ていた席
   };
 
@@ -97,6 +98,6 @@ const Party = (function () {
       else if (e.t === 'end') Object.assign(g, { ph: 'end', win: e.win, w: e.w, a: e.a, b: e.b, v: e.v, say: e.y || '', over: true });
     }
   };
-  return { secret, wolf, TALK, LONG, tidy, plain, TOPICS, PAIRS, ASKS };
+  return { secret, wolf, TALK, LONG, tidy, plain, topic, ASK, TOPICS, PAIRS, ASKS };
 })();
 if (typeof module !== 'undefined') module.exports = Party;

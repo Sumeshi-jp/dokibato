@@ -676,21 +676,29 @@
   }
   // ---- 大人数のゲーム（友達の部屋だけ。進め方は party.js）。届いた記録を順に受け取り、画面を描き直す ----
   const ptName = i => i === m.seat ? `${m.who[i].name}<small>自分</small>` : m.who[i].name, ptActs = h => { if (m.html !== h) { m.html = h; acts(h); } };
-  const ptSend = c => { Object.assign(m.send, c); const me = m; Friend.party(m.send).catch(() => { if (m !== me || m.g.over) return; m.voted = false; ptDraw(); }); }; // 届かなかったら、もう一度押せるように戻す
+  const ptSend = c => { Object.assign(m.send, c); if (m.g.tv) m.send.tv = m.g.tv; const me = m; Friend.party(m.send).catch(() => { if (m !== me || m.g.over) return; m.voted = false; ptDraw(); }); }; // 届かなかったら、もう一度押せるように戻す
   const ptAgain = () => { const R = Friend.room; return `<button data-a="lobby">${R && R.mine ? 'ゲームを選ぶ' : '部屋に戻る'}</button>${R && R.mine ? '<button class="lime" data-a="frstart">もう1回</button>' : ''}`; };
   function ptStart(x) {
     const P = Party[x.g], h = x.hand || {}; m = { game: x.g, party: true, friend: { k: x.k, n: 0 }, seat: x.me, who: x.seats.map(p => ({ name: esc(String(p.name)), ch: esc([...String(p.name)][0] || '?'), u: p.u })), g: P.load(x.seats.length, x.e), hand: h, send: {}, q: 0, sel: -1, shown: 0, rev: 2 }; app.className = 'play'; BGM.play(x.g); FX.kit(x.g);
     const low = `<p class="offline"></p>`;
-    if (x.g === 'secret') { const t = Array.isArray(h.t) ? h.t.map(v => esc(String(v))) : ['', '', '']; app.innerHTML = `${frBar()}<div class="pt"><h2 class="ask">${t[0]}</h2><div class="own"><div class="pc big"><b class="num">${Math.trunc(+h.n) || ''}</b></div><label><span>自分の数字を言葉にすると</span><input id="ptword" maxlength="${Party.LONG}" autocomplete="off" enterkeyhint="done" placeholder="言葉"></label></div><div class="tb"><div class="ends"><span><b class="num">1</b>${t[1]}</span><span>${t[2]}<b class="num">100</b></span></div><div class="ptl"></div></div>${low}</div><div class="row bottom" id="acts"></div>`; const i = $('#ptword'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { i.value = Party.tidy(i.value); ptSend({ w: i.value }); }; }
+    if (x.g === 'secret') { const t = Array.isArray(h.t) ? h.t.map(v => esc(String(v))) : ['', '', '']; app.innerHTML = `${frBar()}<div class="pt"><div class="askb"><h2 class="ask">${t[0]}</h2><button class="text" data-a="ptask">お題を変える</button></div><div class="own"><div class="pc big"><b class="num">${Math.trunc(+h.n) || ''}</b></div><label><span>自分の数字を言葉にすると</span><input id="ptword" maxlength="${Party.LONG}" autocomplete="off" enterkeyhint="done" placeholder="言葉"></label></div><div class="tb"><div class="ends"><span><b class="num">1</b><i>${t[1]}</i></span><span><i>${t[2]}</i><b class="num">100</b></span></div><div class="ptl"></div></div>${low}</div><div class="row bottom" id="acts"></div>`; const i = $('#ptword'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { i.value = Party.tidy(i.value); ptSend({ w: i.value }); }; }
     else app.innerHTML = `${frBar()}<div class="pt"><div class="word"><small>あなたの言葉</small><b>${esc(String(h.w || ''))}</b></div><p class="clk"><span></span><b class="num"></b></p>${low}<div class="ptl"></div></div><div class="row bottom" id="acts"></div>`;
     live.textContent = x.g === 'secret' ? `お題、${h.t && h.t[0]}。あなたの数字は${h.n}` : `あなたの言葉は${h.w}`; S.flip(); FX.pop($('.pc.big, .word'), 1.08); ptLog(true); if (x.g === 'wolf' && !m.g.over) ptClock(); frRoom();
   }
   function ptLog(first) { // 届いた記録を全部受け取る。途中から読み込み直したときは、演出を出さずに追いつく
     const P = Party[m.game], g = m.g; let e, n = 0; for (; !g.over && (e = Friend.log(m.friend.k, m.friend.n)); n++) { P.apply(g, e); m.friend.n++; if (!first) ptEvent(e); }
-    if (first && n) { m.q = g.q ? g.q[m.seat] : 0; const i = $('#ptword'); if (i) i.value = g.words[m.seat]; if (g.over) { m.shown = 99; ptOver(true); } } if (n || first) ptDraw();
+    if (first && n) { ptTopic(); m.q = g.q ? g.q[m.seat] : 0; const i = $('#ptword'); if (i) i.value = g.words[m.seat]; if (g.over) { m.shown = 99; ptOver(true); } } if (n || first) ptDraw();
+  }
+  function ptTopic() { const t = m.g.t; if (!t || !$('.ask')) return; $('.ask').textContent = t[0]; const l = app.querySelectorAll('.ends i'); l[0].textContent = t[1]; l[1].textContent = t[2]; } // 途中で変えたお題を出す
+  function ptAsk() { // お題を自分たちで決める。部屋の誰でも変えられる
+    const d = document.createElement('dialog'), now = m.g.t || m.hand.t || [], row = (k, name, n, ph) => `<label><span>${name}</span><input name="${k}" maxlength="${n}" autocomplete="off" placeholder="${ph}"></label>`; d.className = 'help topic'; d.setAttribute('aria-label', 'お題を変える');
+    d.innerHTML = `<h2>お題を変える</h2><form>${row('a', 'お題', Party.ASK[0], '例：先生に言われたい言葉')}<div class="two">${row('b', '1の側', Party.ASK[1], '小さい')}${row('c', '100の側', Party.ASK[2], '大きい')}</div>${m.g.order.length ? '<p class="sub">出した札は全員の手元に戻ります</p>' : ''}<button class="lime">このお題にする</button><button type="button" class="rnd">おまかせで選ぶ</button></form><button class="x">閉じる</button>`;
+    document.body.append(d); const f = d.querySelector('form'), me = m, send = t => { d.close(); if (m === me && !m.g.over) { ptSend({ tp: t }); delete m.send.tp; } };
+    f.onsubmit = e => { e.preventDefault(); const t = Party.topic([f.a.value, f.b.value, f.c.value]); if (t) send(t); else { f.a.focus(); FX.shake(f.a); } }; d.querySelector('.rnd').onclick = () => { const l = Party.TOPICS.filter(t => t[0] !== now[0]); send(l[Math.floor(Math.random() * l.length)]); };
+    d.onclick = e => { if (e.target === d || e.target.closest('.x')) d.close(); }; d.onclose = () => d.remove(); d.showModal(); f.a.focus();
   }
   function ptEvent(e) {
-    const g = m.g, me = m.seat; if (e.t === 'o') { if (e.s !== me) S.flip(); } else if (e.t === 'r') ptOpen();
+    const g = m.g, me = m.seat; if (e.t === 't') { delete m.send.w; m.sure = false; closeAll(); ptTopic(); const i = $('#ptword'); if (i) i.value = ''; S.raise(); FX.buzz(30); FX.pop($('.ask'), 1.06); live.textContent = `${m.who[e.s].name}がお題を変えました。${g.t[0]}`; } else if (e.t === 'o') { if (e.s !== me) S.flip(); } else if (e.t === 'r') ptOpen();
     else if (e.t === 'vote') { m.sel = -1; m.voted = false; closeAll(); S.raise(); FX.buzz([30, 40, 30]); FX.burst(e.r > 1 ? '決選投票' : '投票'); live.textContent = e.r > 1 ? '同票なので決選投票' : '投票の時間'; } else if (e.t === 'd') S.tick();
     else if (e.t === 'hang') ptCount(true);
     else if (e.t === 'end') { if (g.hung < 0 && g.v && g.v.some(x => x >= 0)) ptCount(false); else later(200, () => ptOver()); }
@@ -711,7 +719,7 @@
   function ptLine() { // 台に並べた札（左上が小さい）。ほかの札を押すと、自分の札がその場所に入る
     const g = m.g, bad = g.over ? Party.secret.misses(g) : [], at = g.order.indexOf(m.seat), rest = m.who.map((_, i) => i).filter(i => !g.order.includes(i)), wait = rest.filter(i => !ptGone(i)), R = Friend.room, host = R && R.mine;
     const card = (s, i) => { const open = g.over && i < m.shown, w = g.words[s], me = s === m.seat, tag = g.over || me ? 'div' : 'button'; return `<${tag} class="tc${me ? ' mine' : ''}${open ? ' open' : ''}${open && bad.includes(s) ? ' miss' : ''}" data-s="${s}"${tag === 'button' ? ` data-a="ptto" data-v="${i}" aria-label="${m.who[s].name}の${esc(w) || '札'}の場所に自分の札を入れる"` : ''}>${open ? `<strong class="num">${g.x[s]}</strong>` : ''}<b class="${[...w].length > 4 ? 'long' : ''}">${esc(w) || (open ? '' : '？')}</b><small>${m.who[s].name}</small></${tag}>`; };
-    $('.ptl').innerHTML = `<div class="tcs" style="--c:${g.n > 6 ? 4 : 3}">${g.order.map(card).join('')}${g.over ? '' : wait.map(() => '<i class="slot"></i>').join('')}</div>${rest.length ? `<p class="rest">${g.over ? '出していない' : wait.length ? '考え中' : '抜けた人'}<b>${(wait.length && !g.over ? wait : rest).map(i => m.who[i].name + (m.done ? ` <span class="num">${g.x[i]}</span>` : '')).join('　')}</b></p>` : ''}`; $('.own').hidden = g.over;
+    $('.ptl').innerHTML = `<div class="tcs" style="--c:${g.n > 6 ? 4 : 3}">${g.order.map(card).join('')}${g.over ? '' : wait.map(() => '<i class="slot"></i>').join('')}</div>${rest.length ? `<p class="rest">${g.over ? '出していない' : wait.length ? '考え中' : '抜けた人'}<b>${(wait.length && !g.over ? wait : rest).map(i => m.who[i].name + (m.done ? ` <span class="num">${g.x[i]}</span>` : '')).join('　')}</b></p>` : ''}`; $('.own').hidden = g.over; $('[data-a=ptask]').hidden = g.over;
     if (g.over) return ptActs(m.done ? ptAgain() : ''); const all = !wait.length, open = host && g.order.length > 1 ? `<button class="wide${all || m.sure ? ' lime' : ''}" data-a="ptopen">${m.sure && !all ? '待たずに開く' : '開く'}</button>` : '';
     ptActs(at < 0 ? `${open}<button class="wide${open && all ? '' : ' lime'}" data-a="ptput">札を出す</button>` : `${open}<button data-a="ptup" aria-label="小さい方へ動かす" aria-disabled="${at === 0}">←</button><button data-a="ptdown" aria-label="大きい方へ動かす" aria-disabled="${at === g.order.length - 1}">→</button><button data-a="ptback">戻す</button>`);
   }
@@ -747,7 +755,7 @@
   function ptGuess() { const i = $('#ptguess'), a = i && Party.tidy(i.value); if (!a) { if (i) i.focus(); return; } off($('#acts button'), true); i.disabled = true; ptSend({ a }); }
   function ptAct(a, b) {
     const g = m.g, at = g.order ? g.order.indexOf(m.seat) : -1; if (g.over) return;
-    if (a === 'ptput') ptMove(g.order.length); else if (a === 'ptup') ptMove(at - 1); else if (a === 'ptdown') ptMove(at + 1); else if (a === 'ptback') ptMove(-1); else if (a === 'ptto') ptMove(+b.dataset.v);
+    if (a === 'ptask') ptAsk(); else if (a === 'ptput') ptMove(g.order.length); else if (a === 'ptup') ptMove(at - 1); else if (a === 'ptdown') ptMove(at + 1); else if (a === 'ptback') ptMove(-1); else if (a === 'ptto') ptMove(+b.dataset.v);
     else if (a === 'ptopen') { if (m.who.some((_, i) => !g.order.includes(i) && !ptGone(i)) && !m.sure) return ptSure(); ptSend({ open: 1 }); }
     else if (a === 'ptgo') { if (!m.sure) return ptSure(); m.sure = false; ptSend({ go: 1 }); }
     else if (a === 'ptpick') { m.sel = +b.dataset.v; ptWolf(); $(`[data-a=ptpick][data-v="${m.sel}"]`).focus({ focusVisible: false, preventScroll: true }); } else if (a === 'ptvote') { if (m.sel < 0) return; m.voted = true; FX.buzz(30); ptSend({ v: m.sel, r: g.round }); ptWolf(); }
