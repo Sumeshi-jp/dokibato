@@ -121,7 +121,7 @@ const Friend = (function () {
   };
 
   // ---- ここから下は、部屋を作った人の端末だけで動く ----
-  async function start(bots, rated) { // rated（レート戦）：{ stake, rates: { 人: レート } }。bots は { name, r }
+  async function start(bots, rated) { // rated（レート戦）：{ stake, rates: { 人: レート } }。bots は { name, r, id }
     if (!s || !s.mine) return; const name = s.rule.g, A = G[name], here = people().filter(p => p.on); if (here.length > A.seats && A.seats === 2) return;
     const k = (s.game ? s.game.k : 0) + 1, old = T && T.g.over ? T : null, seats = here.slice(0, A.seats).map(p => ({ u: p.u, name: p.name, ...(rated ? { r: rated.rates[p.u] } : { c: chips(p.u) }) }));
     for (let i = 0; seats.length < A.seats; i++) seats.push(old && old.seats.filter(p => !p.u)[i] || (rated ? bots[i] : { name: bots[i] }));
@@ -162,6 +162,7 @@ const Friend = (function () {
       for (const i of o.priv) if (t.seats[i].u) { const l = Object.entries(t.a).filter(([, v]) => v.p.includes(i)).map(([n, v]) => [n, v.c]); let j; do j = JSON.stringify({ k: t.k, h: t.first[i], a: Object.fromEntries(l) }); while (j.length > 290 && l.shift()); up['hand/' + t.seats[i].u] = j; }
     }
     const me = s, n = t.n, key = t.k + '/' + n; if (t.rated) me.hold.add(key); const sent = d.update(at(), up); // レート戦では、サーバーに届いてから自分の画面に出す。通信を切った進行役だけが先に進んで勝つのを防ぐ
+    if (t.rated && e.z && me.game && me.game.st) { const list = t.seats.flatMap((p, i) => { if (p.u || !Number.isInteger(p.id)) return []; const v = G[t.name].pay(g, i); return [[p.id, v * me.game.st, Math.sign(v)]]; }); sent.then(() => RateBots.report(t.name, list)).catch(() => {}); } // 人と同じ部屋で戦ったボットの分。最後の手が届いてから、進行役が1回だけ記録する
     if (t.rated) sent.then(() => { me.hold.delete(key); (me.logs[t.k] = me.logs[t.k] || {})[n] = read(up['log/' + n]); if (s === me) tell('log'); if (e.z) bye(me); }).catch(() => {}); else sent.catch(() => {});
     t.n++; t.after = o.after; step(); // 画面の動きが終わるのを待ってから次へ
   }

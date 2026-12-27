@@ -150,7 +150,7 @@
     judge(card, next, up) { const d = rank(next) - rank(card); return d ? ((d > 0) === up ? 1 : -1) : 0; } // 1：当たり、-1：はずれ、0：同じ数字
   };
 
-  // ---- ボット5万体。種が決まった乱数から作るので、どの端末でも同じ顔ぶれになり、保存もいらない ----
+  // ---- ボット5万体。種が決まった乱数と時刻から作るので、どの端末でも同じ顔ぶれ・同じレートになる。保存するのは、人と対戦した分だけ（bots.js） ----
   // ---- 6. 大富豪（4人）。レート戦は ROOM のルールで固定。友達の部屋も ROOM から始めて、RULES と BANS を切り替えられる。BASE はテスト用の最小のルール ----
   const daifugo = {
     JOKER: 52, // 2枚目のジョーカーは53
@@ -394,7 +394,7 @@
 
   const people = {
     N: 50000, GAMES: ['poker', 'blackjack', 'hilo', 'bomb', 'market', 'daifugo', 'gomoku', 'gravity'], cache: {},
-    day: () => Math.floor(Date.now() / 864e5),
+    T0: Date.UTC(2026, 11, 27), slot() { return Math.max(0, Math.floor((Date.now() - this.T0) / 36e5)); }, // ボットの勝負は1時間ごとに進む。数え始めは日本の 2026-12-27 9:00
     names() { // 8文字まで（人の名前と同じ）。ことばの組み合わせで5万個を重ならないように作り、数字が付くのは1〜2割だけ
       if (this.list) return this.list; const r = rng(20261226), w = s => s.split(' '), pick = a => a[Math.floor(r() * a.length)], seen = new Set(), out = [];
       const kana = w('ゆうた さとけん たくみ なな りく あおい そうた ひなた れん ゆい かず まさ とも しん けんた みさき はる はるか ゆき そら りん たく なお れお けい じゅん ひな めい あき しゅん りこ もえ こう だい しょう つばさ かい みなと あさひ いつき ゆうと はやと りょう たける ひろ よし のぶ てつ あや まい えり さき ちひろ かな みく ゆうな さくら ほのか みお つむぎ いろは すず ゆず こはる ひまり まお あんな のあ るな しおり まゆ なつき ちなつ こゆき わか みゆ かんな ゆずき かえで あかね すばる けいた しゅう がく じん たいが りゅう こうき なつ ふみ みつ やす とし あゆ あゆみ いくみ えみ えみり かおる かな子 きょう くみ けいこ ここな ことね さやか さゆ しずく すみれ せいや せな たまき ちえ ちか てる とうま ともや なお子 なぎ なるみ のりこ はじめ はづき ひかり ひさ ふうか ふうた ほたる まこと まな まりな まりん みう みさ みずき みほ もとき ゆうき ゆうじ ゆか ゆめ よしき らん りつ りな りほ るい るか れいな れな わたる ようた ようこ やまと むつみ まさき まさや たかし たくや だいち だいき そうま しんじ しょうた しおん こうた けんじ かずき かいと おさむ えいじ あつし');
@@ -411,22 +411,46 @@
       }
       return this.list = out;
     },
-    // そのゲームの全員のレート。真ん中は1000。1万位が1500くらい、1位が5000くらいになるように上だけ遠くまで広げる。日ごとに少し動く
-    table(game, day = this.day()) {
-      const key = game + day; if (this.cache[key]) return this.cache[key]; if (game === 'total') return this.cache[key] = this.sum(day); const r = rng(7919 * (this.GAMES.indexOf(game) + 1)), rate = new Int32Array(this.N), order = new Uint32Array(this.N);
-      const zs = new Float64Array(this.N); let hi = 0; for (let i = 0; i < this.N; i++) { zs[i] = Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r()); hi = Math.max(hi, zs[i]); }
+    // そのゲームの全員の、もとのレートと1日の試合数。真ん中は1000。1万位が1500くらい、1位が5000くらいになるように上だけ遠くまで広げる
+    base(game) {
+      const key = 'base' + game; if (this.cache[key]) return this.cache[key]; const g = this.GAMES.indexOf(game) + 1, r = rng(7919 * g), rate = new Float64Array(this.N), pace = new Float64Array(this.N), zs = new Float64Array(this.N);
+      let hi = 0; for (let i = 0; i < this.N; i++) { zs[i] = Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(6.283185 * r()); hi = Math.max(hi, zs[i]); }
       const q = .8416, b = (4000 / hi - 500 / q) / (hi * hi - q * q), a = 500 / q - b * q * q; // 上から2割（q）で+500、いちばん上（hi）で+4000を通る曲線
-      for (let i = 0; i < this.N; i++) { const z = zs[i]; rate[i] = Math.round(1000 + (z > 0 ? z * (a + b * z * z) : 450 * (z - .15 * z * z)) + 30 * Math.sin(i * 1.7 + day * .9)); order[i] = i; }
-      order.sort((a, b) => rate[b] - rate[a] || a - b); return this.cache[key] = { rate, order };
+      for (let i = 0; i < this.N; i++) { const z = zs[i], u = this.dice(i, g, -1); rate[i] = 1000 + (z > 0 ? z * (a + b * z * z) : 450 * (z - .15 * z * z)); pace[i] = Math.max(.1 + 9 * u * u * u, z > 2 ? 3 + 7 * u : 0); } // 3人に1人は、ほとんど遊ばない。上位はよく遊ぶ
+      return this.cache[key] = { rate, pace };
     },
-    sum(day) { // 総合。全ゲームのレートの合計で並べる
-      const all = this.GAMES.map(g => this.table(g, day).rate), rate = new Int32Array(this.N).map((_, i) => all.reduce((a, v) => a + v[i], 0)); return { rate, order: new Uint32Array(this.N).map((_, i) => i).sort((a, b) => rate[b] - rate[a] || a - b) };
+    dice(i, g, k) { let h = Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(g, 0x85EBCA6B) ^ Math.imul(k + 2, 0xC2B2AE35); h = Math.imul(h ^ h >>> 15, 0x2C1B3C6D); h = Math.imul(h ^ h >>> 12, 0x297A2D39); return ((h ^ h >>> 15) >>> 0) / 4294967296; }, // 番号から決まる 0〜1 の数。どの端末でも同じ
+    played(i, game, slot) { return Math.floor(this.base(game).pace[i] * slot / 24 + this.dice(i, this.GAMES.indexOf(game) + 1, -2)); }, // 数え始めてからの試合数
+    // 調子の波（-1〜1くらい）。n 試合目の値。長さの違う3つの波を重ねるので、同じ形には戻らない
+    WAVES: [[9, .2], [45, .5], [240, .45]],
+    form(i, g, n) { let s = 0; for (let w = 0; w < 3; w++) { const [len, size] = this.WAVES[w], x = n / len, k = Math.floor(x), t = x - k, a = this.dice(i, g * 31 + w, k), b = this.dice(i, g * 31 + w, k + 1); s += size * (2 * (a + (b - a) * t * t * (3 - 2 * t)) - 1); } return s; },
+    // 人との対戦で増減した分。{ ゲーム: { 番号: [レート, 勝ち, 負け] } }。bots.js が入れる
+    moves: {}, moved(game, id) { return this.moves[game] && this.moves[game][id] || [0, 0, 0]; },
+    // いまのレートと並び順。試合をした分だけ調子の波が進み、レートが動く。幅は、レートが高い人ほど大きい
+    table(game, slot = this.slot()) {
+      const old = this.cache[game]; if (old && old.slot === slot) return old; if (game === 'total') return this.cache[game] = this.sum(slot);
+      const { rate: from } = this.base(game), g = this.GAMES.indexOf(game) + 1, rate = new Int32Array(this.N), mv = this.moves[game] || {};
+      for (let i = 0; i < this.N; i++) rate[i] = Math.round(from[i] + (40 + .2 * Math.max(0, from[i] - 1000)) * this.form(i, g, this.played(i, game, slot)));
+      for (const i in mv) rate[i] += mv[i][0]; return this.cache[game] = { slot, rate, order: this.sort(rate) };
+    },
+    sort(rate) { return new Uint32Array(this.N).map((_, i) => i).sort((a, b) => rate[b] - rate[a] || a - b); },
+    sum(slot) { // 総合。全ゲームのレートの合計で並べる
+      const all = this.GAMES.map(g => this.table(g, slot).rate), rate = new Int32Array(this.N); for (const v of all) for (let i = 0; i < this.N; i++) rate[i] += v[i]; return { slot, rate, order: this.sort(rate) };
+    },
+    // 人との対戦の結果を入れる。5万体を並べ直さず、その1体だけを正しい場所へ移す
+    move(game, id, [d, win, lose]) {
+      const x = this.moved(game, id); (this.moves[game] = this.moves[game] || {})[id] = [x[0] + d, x[1] + win, x[2] + lose]; if (!d) return;
+      for (const t of [this.cache[game], this.cache.total]) if (t) {
+        const { rate, order } = t, seat = v => { let a = 0, b = this.N; while (a < b) { const c = (a + b) >> 1, o = order[c], y = o === id ? rate[id] : rate[o]; if (y > v || y === v && o < id) a = c + 1; else b = c; } return a; };
+        const was = seat(rate[id]), to = seat(rate[id] + d); if (to > was) order.copyWithin(was, was + 1, to); else order.copyWithin(to + 1, to, was); order[to > was ? to - 1 : to] = id; rate[id] += d;
+      }
     },
     above(game, rate) { const { rate: v, order: o } = this.table(game); let a = 0, b = this.N; while (a < b) { const c = (a + b) >> 1; if (v[o[c]] > rate) a = c + 1; else b = c; } return a; }, // 自分より上の人数
     rank(game, rate) { return this.above(game, rate) + 1; },
     get(game, id) { // 名前・レート・戦績・性格。勝率はレートが高いほど少し高い
       if (game === 'total') return this.GAMES.map(g => this.get(g, id)).reduce((a, x) => ({ ...a, rate: a.rate + x.rate, win: a.win + x.win, lose: a.lose + x.lose }));
-      const rate = this.table(game).rate[id], q = rng(id * 5 + this.GAMES.indexOf(game) + 11), n = Math.round(12 + 900 * q() ** 3 + Math.abs(rate - 1000) / 8), win = Math.round(n * clamp(.5 + (rate - 1000) / 14000 + (q() - .5) * .06, .2, .8)); return { id, name: this.names()[id], rate, win, lose: n - win, style: id % 4 };
+      const from = this.base(game).rate[id], q = rng(id * 5 + this.GAMES.indexOf(game) + 11), n = Math.round(12 + 900 * q() ** 3 + Math.abs(from - 1000) / 8), p = clamp(.5 + (from - 1000) / 14000 + (q() - .5) * .06, .2, .8);
+      const t = this.table(game), all = n + this.played(id, game, t.slot), win = Math.round(all * p), x = this.moved(game, id); return { id, name: this.names()[id], rate: t.rate[id], win: win + x[1], lose: all - win + x[2], style: id % 4 }; // 試合が進むほど、勝ちと負けが増える。減ることはない
     },
     // レートの近い相手（±50）。少なければ、いちばん近い10人から選ぶ
     find(r, game, rate, not = -1) {
