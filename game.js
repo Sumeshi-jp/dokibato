@@ -130,10 +130,10 @@
     app.innerHTML = `${topBar('gate')}<div class="gate"><button class="tile poker" data-a="mode" data-v="rate">${ART.rate}<b>レートモード</b><span>レートを賭ける</span></button><button class="tile blackjack" data-a="mode" data-v="play">${ART.dice}<b>遊びモード</b><span>レートなしで練習</span></button></div>`;
   }
   const HOW = { poker: '強い役を作れば勝ち', daifugo: '手札を先になくせば勝ち', blackjack: '21に一番近い人が勝ち', hilo: '次の札は上か下か', bomb: '爆発する前に渡す', market: '60秒で買って売る', gomoku: '先に5つ並べれば勝ち', gravity: '落として4つ並べれば勝ち' };
-  const heads = k => `<i class="heads">${['hilo', 'market'].includes(k) ? 1 : SEATS[k] || 2}人</i>`; // ゲーム選択に小さく出す人数（自分を含む）
+  const heads = k => `<i class="heads">${['hilo', 'market'].includes(k) ? 1 : SEATS[k] || 2}人</i>`; // ゲーム選択のカード右上に出す人数（自分を含む）
   function lounge() { // 遊びモードのゲーム選択。行を押すとすぐ始まり、「ルール」で説明が開く
     stop(); m = null; at = home; app.className = 'home'; BGM.play('home'); FX.kit('home');
-    app.innerHTML = `${topBar('solo')}<h2 class="mode">遊びモード</h2><ul class="lounge">${Object.keys(GAMES).map(k => `<li><button data-a="start" data-g="${k}"><span class="tile ${k}">${ART[k]}</span><span class="name"><b>${GAMES[k][0]}${heads(k)}</b><small>${HOW[k]}</small></span></button><a class="text" href="rules/${k}.html" aria-label="${GAMES[k][0]}のルール">ルール</a></li>`).join('')}</ul>`;
+    app.innerHTML = `${topBar('solo')}<h2 class="mode">遊びモード</h2><ul class="lounge">${Object.keys(GAMES).map(k => `<li><button data-a="start" data-g="${k}"><span class="tile ${k}">${ART[k]}</span><span class="name"><b>${GAMES[k][0]}</b><small>${HOW[k]}</small></span>${heads(k)}</button><a class="text" href="rules/${k}.html" aria-label="${GAMES[k][0]}のルール">ルール</a></li>`).join('')}</ul>`;
     save(); N.push(data); setTimeout(signup);
   }
   // 1回目のゲーム（モードは問わない）が終わったら、選択画面でGoogle登録をしてもらう
@@ -144,7 +144,7 @@
     stop(); m = null; app.className = 'home'; BGM.play('home'); FX.kit('home');
     app.innerHTML = `${topBar('solo')}${data.notice ? `<p class="down">${data.notice}</p>` : ''}
       <button class="today" data-a="today" aria-haspopup="dialog"><b>今日のお題</b><span class="dots">${Daily.list(data).map(x => `<i class="${x.now === x.need ? 'on' : ''}"></i>`).join('')}</span>${Daily.days(data) ? `<span class="num">${Daily.days(data)}日連続</span>` : ''}</button>
-      <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num${num(data[k].rate).length > 4 ? ' long' : ''}">${num(data[k].rate)}${heads(k)}</span></button>`).join('')}</div>`;
+      <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num${num(data[k].rate).length > 4 ? ' long' : ''}">${num(data[k].rate)}</span>${heads(k)}</button>`).join('')}</div>`;
     data.notice = null; save(); N.push(data); setTimeout(signup);
   }
   // ルールとサイト紹介を、ゲームの上に重ねて開く。別のページへ移らないので、BGMが止まらない
