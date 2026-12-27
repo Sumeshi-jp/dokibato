@@ -11,12 +11,12 @@
 
   function read() { // 保存してある記録
     const d = {}; for (const k in GAMES) d[k] = { rate: 1000, win: 0, lose: 0, bet: 1 }; d.muted = false; d.bgm = true; d.sel = 'poker'; d.name = '';
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; d.today = s.today; d.days = s.days; d.log = Stats.clean(s.log); d.sent = s.sent; d.played = !!s.played; } } catch { /* 読めなければ最初から */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; d.today = s.today; d.days = s.days; d.log = Stats.clean(s.log); d.sent = s.sent; d.played = !!s.played; d.quits = +s.quits || 0; } } catch { /* 読めなければ最初から */ }
     return d;
   }
   function load() { const d = read(); if (d.pending) { quit(d, d.pending); d.pending = null; } return d; } // pending は、前の版が残した負け分
   function quit(d, x) { // 途中で抜けた試合を負けにする
-    const g = GAMES[x.game] && d[x.game]; if (!g || !Number.isFinite(x.loss)) return; g.rate -= x.loss; g.lose++; g.run = 0; if (Array.isArray(x.foes) && x.foes.length) RateBots.report(x.game, x.foes.map(id => [id, x.loss / x.foes.length, x.foes.length > 1 ? 0 : 1])); Daily.quit(d); Stats.track(d, x.game, -x.loss, -1, true); d.notice = `途中で抜けたので負け　${GAMES[x.game][0]} −${x.loss}`;
+    const g = GAMES[x.game] && d[x.game]; if (!g || !Number.isFinite(x.loss)) return; g.rate -= x.loss; g.lose++; g.run = 0; d.quits = (d.quits || 0) + 1; if (Array.isArray(x.foes) && x.foes.length) RateBots.report(x.game, x.foes.map(id => [id, x.loss / x.foes.length, x.foes.length > 1 ? 0 : 1])); Daily.quit(d); Stats.track(d, x.game, -x.loss, -1, true); d.notice = `途中で抜けたので負け　${GAMES[x.game][0]} −${x.loss}`;
   }
   function settle() { // 残っている負け分を片づける。ほかのタブで続いている試合は、そのタブが閉じるまで待つ
     let keys = []; try { keys = Object.keys(localStorage).filter(k => k.startsWith(PLAY) && k !== ME); } catch { return; }
@@ -193,7 +193,8 @@
   }
   // 1回目のゲーム（友達の部屋も含む）が終わったら、選択画面に戻ったときか、次に遊ぼうとしたときにGoogle登録をしてもらう。タブを見ているだけなら出さない（友達の部屋は登録なしで遊べるため）
   const signup = () => { if (calm || !waits() || m || !data.name || document.querySelector('dialog[open]') || !$('.tiles, .lounge') || $('.sheet')) return; Login.open(() => at(), true); };
-  const waits = () => Login.need() && (data.played || Object.keys(GAMES).some(k => data[k].win + data[k].lose));
+  // 登録を求めるのは、1試合を最後まで遊んだ人だけ。途中で抜けた負け（quits）しかなければ求めない
+  const waits = () => Login.need() && (data.played || Object.keys(GAMES).reduce((a, k) => a + data[k].win + data[k].lose, 0) > (data.quits || 0));
   function home() { // ゲームを選ぶ画面。レートとフリーのタブ
     if (play) return lounge(); screen('rate', home);
     app.innerHTML = `${topBar()}${notice()}
