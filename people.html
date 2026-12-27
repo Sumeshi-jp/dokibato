@@ -8,64 +8,118 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <style>
-.dash { max-width: 960px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); display: grid; gap: 28px; }
+.dash > * { min-width: 0; } .dash { max-width: 960px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); display: grid; gap: 28px; }
 .dash header { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .dash h1 { font-size: clamp(20px, 6vw, 26px); white-space: nowrap; line-height: 1.2; } .dash h2 { margin: 0 0 12px; font-size: 17px; font-weight: 600; } .dash header button { min-height: 44px; padding: 0 16px; font-size: 15px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; } .stats p { margin: 0; padding: 16px; border-radius: 14px; background: var(--card); } .stats span { display: block; font-size: 14px; color: var(--sub); } .stats b { display: block; margin-top: 6px; font: 700 44px/1 var(--num); }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 28px; } .two > section { min-width: 0; }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; } .rows p { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 12px; font-size: 15px; } .rows small { color: var(--sub); font-size: 13px; } .rows i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--lime); min-width: 1px; } .rows .bg { height: 10px; background: var(--card); border-radius: 0 4px 4px 0; }
-.days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; } .days li { display: grid; grid-template-rows: 20px 140px 22px; text-align: center; font-size: 12px; color: var(--sub); } .days b { color: var(--text); font-weight: 600; } .days div { display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--line); } .days i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--lime); }
+.stats small { display: block; margin-top: 8px; font-size: 13px; color: var(--sub); }
+.when { margin: -16px 0 0; font-size: 14px; color: var(--sub); }
+.read { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 24px; margin: 0 0 12px; font-size: 14px; } .read b { font-family: var(--num); font-size: 17px; } .read span { color: var(--sub); } .read span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--c); }
+.days { --new: #87a81b; --old: #3987e5; display: grid; grid-template-columns: repeat(14, 1fr); margin: 0; padding: 0; list-style: none; } .days button { width: 100%; min-height: 0; padding: 0; display: grid; grid-template-rows: 20px 140px 24px; border-radius: 6px; background: none; text-align: center; font-size: 12px; font-weight: 400; color: var(--sub); } .days button[aria-pressed="true"] { background: var(--card); color: var(--text); } .days b { color: var(--text); line-height: 20px; } .days button > span { line-height: 24px; } .days div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; border-bottom: 1px solid var(--line); } .days i { width: 70%; max-width: 24px; background: var(--old); } .days i.new { background: var(--new); } .days i:first-child { border-radius: 4px 4px 0 0; }
+.keep { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 12px; } .keep p { margin: 0; } .keep span, .keep small { display: block; font-size: 13px; color: var(--sub); } .keep b { display: block; margin: 6px 0; font: 700 40px/1 var(--num); }
+.got { list-style: none; margin: 0; padding: 0 16px; border-radius: 14px; background: var(--card); } .got li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; } .got li:last-child { border: 0; } .got small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--sub); } .got em { flex: none; font-style: normal; font-size: 14px; } .got .no { color: var(--coral); }
+.dash summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 600; cursor: pointer; } .dash summary::after { content: "開く"; font-size: 15px; font-weight: 400; color: var(--lime); } .dash [open] > summary::after { content: "閉じる"; } .dash summary::-webkit-details-marker { display: none; }
+#out > * + * { margin-top: 32px; } #out.wait { opacity: .5; }
 .devs { list-style: none; margin: 0; padding: 0 0 0 16px; border-radius: 14px; background: var(--card); } .devs li:last-child .cell { border: 0; } .devs span { font-size: 15px; } .devs small { display: block; margin-top: 2px; font-size: 13px; color: var(--sub); }
-.big1 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 16px; } .big1 b { font: 700 64px/1 var(--num); } .big1 span { font-size: 15px; color: var(--sub); }
 .back { width: 100%; border-collapse: collapse; font-size: 15px; } .back th, .back td { padding: 10px 0; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; } .back th:first-child { text-align: left; } .back thead th { font-size: 13px; color: var(--sub); }
+.folk { list-style: none; margin: 0; padding: 0 16px; border-radius: 14px; background: var(--card); } .folk li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); } .folk li:last-child { border: 0; } .folk div { min-width: 0; } .folk b { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; } .folk small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.5; color: var(--sub); } .folk p { flex: none; margin: 0; font-size: 14px; line-height: 1.5; text-align: right; } .folk .none { color: var(--sub); }
+.tag { display: inline-block; margin-left: 8px; padding: 2px 6px; border-radius: 4px; background: var(--soft); font-size: 12px; white-space: nowrap; } .tag.g { background: var(--lime); color: #0d0d0f; }
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 12px; } .bar h2 { margin: 0; } .bar .seg { flex: 0 1 340px; } .bar .seg button { white-space: nowrap; } .dash .more { width: 100%; min-height: 44px; margin-top: 12px; font-size: 15px; } .dash h3 { margin: 20px 0 10px; font-size: 15px; font-weight: 600; }
 .dash .sub { margin: 0; font-size: 13px; line-height: 1.6; }
 .key { max-width: 360px; width: 100%; margin: 8vh auto 0; display: grid; gap: 14px; } .key label { display: grid; gap: 6px; font-size: 14px; color: var(--sub); } .key input { width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--soft); color: var(--text); font: 17px/1.2 var(--font); } .key button { min-height: 52px; margin-top: 4px; } .key p { margin: 0; min-height: 20px; font-size: 14px; color: var(--coral); text-align: center; }
 </style>
 </head>
 <body>
-<!-- 作った人が見るためのページ。ゲームからはリンクしていない。数だけを出し、名前は出さない -->
+<!-- 作った人が見るためのページ。ゲームからはリンクしていない。名前はランキングに出ているニックネームだけ。Googleの名前やメールアドレスはここでは読めない -->
 <main class="dash">
   <header><h1>運営ダッシュボード</h1><button id="again" hidden>更新</button></header>
+  <p class="when" id="when" role="status" hidden></p>
   <form class="key" id="key" hidden><label>ID<input id="who" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label>パスワード<input id="word" type="password" autocomplete="current-password" required></label><button class="lime">開く</button><p id="no" role="alert"></p></form>
   <div id="out"></div>
 </main>
 <script src="engine.js"></script>
 <script src="net.js"></script>
 <script src="visit.js"></script>
+<script src="plays.js"></script>
 <script>
-  const DAY = 864e5, NAME = { poker: 'ポーカー', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場', daifugo: '大富豪', gomoku: '五目ならべ', gravity: 'グラビティ' }, G = RateEngine.people.GAMES, $ = s => document.querySelector(s), n = v => v.toLocaleString('ja-JP');
+  const DAY = 864e5, NAME = { poker: 'ポーカー', blackjack: 'ブラックジャック', hilo: 'ハイ＆ロー', bomb: '爆弾チキン', market: 'ひとり相場', daifugo: '大富豪', gomoku: '五目ならべ', gravity: 'グラビティ', secret: '数字ならべ', wolf: 'ことば人狼' }, G = RateEngine.people.GAMES, $ = s => document.querySelector(s), n = v => v.toLocaleString('ja-JP');
   const row = (name, v, max, note) => `<li><p><span>${name}</span><span><b class="num">${n(v)}</b> <small>${note}</small></span></p><div class="bg"><i style="width:${max ? v / max * 100 : 0}%"></i></div></li>`, pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '−';
   // 自分の端末と動作テストは数えない。このページを開いた端末は運営のものとみなす。選んだ内容はこのブラウザに残る
   const OWN = 'rate-battle-own', TEST = Date.UTC(2026, 11, 27, 15), total = p => p.games.reduce((a, g) => a + g.n, 0), idle = p => !p.named && !total(p), test = p => p.at < TEST && idle(p);
   const early = v => { const p = got.list.find(p => p.id === v.id); return v.first < Visit.day(TEST) && (!p || idle(p)); }; // 27日までに初めて来た、名前なし・対戦0回の端末。また開いても割合に入れない
   let got = null;
   const own = () => { try { return JSON.parse(localStorage.getItem(OWN)) || {}; } catch { return {}; } }, skip = (p, o = own()) => p.id in o ? o[p.id] : p.id === got.me;
-  function again(visits, o) { // 翌日も来た人の割合。初めて来た日ごとの内訳も出す
-    const box = h => `<section style="margin-top:28px"><h2>翌日も来た人</h2>${h}</section>`; if (!visits) return box('<p class="sub">まだ読めません。Firebase に firestore.rules を反映すると出ます</p>');
-    const r = Visit.rate(visits.filter(v => !skip(v, o) && !early(v)), Visit.day()), rows = r.days.filter(x => x.n).reverse(), date = d => { const t = new Date(d * DAY); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}`; };
-    return box(`<p class="big1"><b>${r.pct === null ? '−' : r.pct + '%'}</b><span>${r.n ? `初めて来た${n(r.n)}人のうち${n(r.back)}人` : 'まだ結果が出た人がいません'}</span></p>${rows.length ? `<table class="back"><thead><tr><th scope="col">初めて来た日</th><th scope="col">人数</th><th scope="col">翌日も来た</th><th scope="col">割合</th></tr></thead><tbody>${rows.map(x => `<tr><th scope="row">${date(x.d)}</th><td class="num">${n(x.n)}</td><td class="num">${n(x.back)}</td><td class="num">${x.open ? '途中' : pct(x.back, x.n)}</td></tr>`).join('')}</tbody></table>` : ''}<p class="sub" style="margin-top:12px">ゲームを開いた日で数えます（日本時間）。記録を始める前から遊んでいた端末と、27日までに来た名前なし・対戦0回の端末は入りません。翌日が終わるまでは「途中」です。${r.n && r.n < 20 ? '人数が少ないうちは、1人で割合が大きく動きます。' : ''}</p>`);
+  const START = Visit.day(Date.UTC(2026, 11, 27)), date = d => { const t = new Date(d * DAY); return `${t.getUTCMonth() + 1}/${t.getUTCDate()}`; }; // START＝来た日の記録を始めた日
+  const time = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  let pick = null, only = 'all', many = 30; // グラフで選んでいる日、一覧の絞り込み、一覧に出す人数
+  const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), KIND = ['レート戦', 'フリー', '友達の部屋']; // 名前は遊んだ人が決めた文字なので、必ず esc を通す
+  const label = p => `<b>${p.name ? esc(p.name) : '名前なし'}</b>${p.reg ? '<span class="tag g">登録</span>' : ''}`, did = a => KIND.map((k, i) => a[i] ? `${k} ${n(a[i])}回` : '').filter(Boolean).join('<br>');
+  function folks(list, data) { // 1人分の記録（レート・来た日・遊んだ回数）を1つにまとめる
+    const V = new Map((data.visits || []).map(v => [v.id, v])), W = new Map((data.plays || []).map(w => [w.id, w]));
+    return list.map(p => { const v = V.get(p.id), w = W.get(p.id), of = G.map((g, i) => [g, Math.max(p.games[i].n, w && w.games[g] || 0)]).concat(['secret', 'wolf'].map(g => [g, w && w.games[g] || 0])).sort((a, b) => b[1] - a[1])[0];
+      return { id: p.id, name: p.name, v, w, reg: w ? w.reg : 0, sum: [total(p), w ? w.free : 0, w ? w.room : 0], fav: of[1] ? of[0] : '', came: v ? v.seen.toString(2).replace(/0/g, '').length : 0, at: Math.max(p.at, v ? v.at : 0, w ? w.at : 0) }; }).sort((a, b) => b.at - a.at);
+  }
+  const daySum = (all, d) => all.reduce((a, p) => { const x = p.w && p.w.days[d]; return x ? a.map((v, i) => v + x[i]) : a; }, [0, 0, 0, 0]), first = all => Math.min(...all.flatMap(p => p.w ? Object.keys(p.w.days).map(Number) : [])); // first＝遊んだ回数の記録がある最初の日
+  const say = x => `<b>${date(x.d)}　${n(x.n)}人</b><span style="--c:#87a81b">初めて ${n(x.fresh)}人</span><span style="--c:#3987e5">戻ってきた ${n(x.back)}人</span>`;
+  function flow(seen, today) { // 日ごとに来た人。棒を押すと、その日の内訳を上に出す
+    const days = Visit.daily(seen, today), all = got.all2, high = Math.max(1, ...days.map(x => x.n)), now = days.find(x => x.d === pick) || days[13], bar = (v, c) => v ? `<i class="${c}" style="height:${v / high * 100}%"></i>` : '';
+    return `<section><h2>日ごとに来た人（14日間）</h2><p class="read" id="read" aria-live="polite">${say(now)}</p><ol class="days">${days.map(x => `<li><button data-day="${x.d}" aria-pressed="${x === now}" aria-label="${date(x.d)} ${x.d < START ? '記録なし' : `${x.n}人、初めて${x.fresh}人、戻ってきた${x.back}人`}"${x.d < START ? ' disabled' : ''}><b class="num">${x.n && (x.n === high || x === days[13]) ? n(x.n) : ''}</b><div>${bar(x.back, 'old')}${bar(x.fresh, 'new')}</div><span>${new Date(x.d * DAY).getUTCDate()}</span></button></li>`).join('')}</ol>${days[0].d < START ? `<p class="sub" style="margin-top:8px">${date(START)}から記録しています。</p>` : ''}${dayList(all, now)}</section>`;
+  }
+  function dayList(all, x) { // その日に来た人と、遊んだ回数
+    const here = all.filter(p => p.v && Visit.on(p.v, x.d) || p.w && p.w.days[x.d]), old = !(x.d >= first(all)), num = p => (p.w && p.w.days[x.d] || [0, 0, 0]).slice(0, 3).reduce((a, b) => a + b);
+    return `<h3>${date(x.d)}に来た人</h3>${here.length ? `<ul class="folk">${here.sort((a, b) => num(b) - num(a)).slice(0, 50).map(p => `<li><div>${label(p)}${p.v && p.v.first === x.d && !p.v.old ? '<span class="tag">初めて</span>' : ''}</div><p${num(p) ? '' : ' class="none"'}>${num(p) ? did(p.w.days[x.d]) : old ? '回数の記録なし' : '遊んだ記録なし'}</p></li>`).join('')}</ul>${here.length > 50 ? `<p class="sub" style="margin-top:8px">ほか${n(here.length - 50)}人</p>` : ''}` : '<p class="sub">だれも来ていません</p>'}`;
+  }
+  function counts(all, today) { // 日ごとに遊んだ回数
+    const box = h => `<section><h2>日ごとに遊んだ回数</h2>${h}</section>`, from = first(all); if (!got.plays) return box('<p class="sub">まだ読めません。Firebase に firestore.rules を反映すると出ます</p>'); if (!Number.isFinite(from)) return box('<p class="sub">まだ記録がありません</p>');
+    const days = Array.from({ length: Math.min(14, Math.max(1, today - from + 1)) }, (_, i) => today - i);
+    return box(`<table class="back"><thead><tr><th scope="col">日</th><th scope="col">レート戦</th><th scope="col">フリー</th><th scope="col">友達の部屋</th><th scope="col">「送る」</th></tr></thead><tbody>${days.map(d => `<tr><th scope="row">${date(d)}</th>${daySum(all, d).map(v => `<td class="num">${n(v)}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="sub" style="margin-top:12px">1人が1試合遊ぶと1回です。友達の部屋で3人が遊ぶと3回になります。「送る」は、結果を共有するボタンを押した回数です。</p>`);
+  }
+  const ONLY = { all: ['全員', () => true], reg: ['登録', p => p.reg], play: ['遊んだ人', p => p.sum.some(Boolean)] };
+  function people(all) { // 1人ずつの一覧。最近来た順
+    const l = all.filter(ONLY[only][1]), since = p => !p.v ? '' : p.v.old ? `${date(START)}より前から` : `初めて ${date(p.v.first)}`;
+    return `<section id="people"><div class="bar"><h2>人の一覧　${n(l.length)}人</h2><div class="seg">${Object.entries(ONLY).map(([k, [x]]) => `<button data-only="${k}" class="${k === only ? 'on' : ''}" aria-pressed="${k === only}">${x}</button>`).join('')}</div></div>${l.length ? `<ul class="folk">${l.slice(0, many).map(p => `<li><div>${label(p)}<small>${[p.at ? `最後 ${time(p.at)}` : '', since(p), p.came ? `来た日 ${p.came}日` : '', p.fav ? `よく遊ぶ ${NAME[p.fav]}` : ''].filter(Boolean).join('・')}</small></div><p${p.sum.some(Boolean) ? '' : ' class="none"'}>${did(p.sum) || '遊んだ記録なし'}</p></li>`).join('')}</ul>` : '<p class="sub">まだいません</p>'}${l.length > many ? `<button class="more" data-more>もっと見る（残り${n(l.length - many)}人）</button>` : ''}</section>`;
+  }
+  function keep(seen, today) { // また来た人の割合。初めて来た日ごとの内訳も出す
+    const K = [1, 3, 7], r = K.map(k => Visit.rate(seen, today, k)), rows = r[0].days.map((x, i) => ({ d: x.d, n: x.n, v: r.map(y => y.days[i]) })).filter(x => x.n).reverse(), name = ['翌日', '3日後', '7日後'];
+    return `<section><h2>また来た人の割合</h2><div class="keep">${r.map((x, i) => `<p><span>${name[i]}</span><b>${x.pct === null ? '−' : x.pct + '%'}</b><small>${x.n ? `${n(x.n)}人のうち${n(x.back)}人` : 'まだ結果なし'}</small></p>`).join('')}</div>${rows.length ? `<table class="back"><thead><tr><th scope="col">初めて来た日</th><th scope="col">人数</th>${name.map(x => `<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr><th scope="row">${date(x.d)}</th><td class="num">${n(x.n)}</td>${x.v.map(y => `<td class="num">${y.open ? '−' : pct(y.back, y.n)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}<p class="sub" style="margin-top:12px">ちょうどその日に来た人の割合です。その日が終わるまでは「−」です。${r[0].n && r[0].n < 20 ? '人数が少ないうちは、1人で割合が大きく動きます。' : ''}</p></section>`;
+  }
+  function track(data) { // 何を記録していて、何をまだ記録していないか。増やしたらここも直す
+    const last = l => { const t = Math.max(0, ...l.map(x => x.at)); return t ? `最後に届いた記録 ${time(t)}` : 'まだ届いていません'; }, yes = [['来た日', data.visits ? last(data.visits) : '読めません。Firebase に firestore.rules を反映すると出ます', !!data.visits], ['レート戦の勝敗とニックネーム', last(data.list), true], ['Googleの登録、遊んだ回数、「送る」', data.plays ? last(data.plays) : '読めません。Firebase に firestore.rules を反映すると出ます', !!data.plays]];
+    const no = [['どこから来たか', 'X・検索・共有リンクなどの区別']];
+    return `<section><h2>計測の状態</h2><ul class="got">${yes.map(([a, b, ok]) => `<li><span>${a}<small>${b}</small></span><em${ok ? '' : ' class="no"'}>${ok ? '記録中' : '読めません'}</em></li>`).join('')}${no.map(([a, b]) => `<li><span>${a}<small>${b}</small></span><em class="no">未計測</em></li>`).join('')}</ul></section>`;
   }
   function draw(data) {
-    got = data; const real = data.list.filter(p => !test(p)), o = own(), list = real.filter(p => !skip(p, o)), all = data.all - (data.list.length - list.length);
-    const start = new Date().setHours(0, 0, 0, 0), since = d => list.filter(p => p.at >= start - d * DAY).length, named = list.filter(p => p.named).length, played = list.filter(p => total(p)), deep = list.filter(p => total(p) >= 10).length, battles = list.reduce((a, p) => a + total(p), 0);
-    const games = G.map((g, i) => ({ name: NAME[g], n: list.reduce((a, p) => a + p.games[i].n, 0), who: list.filter(p => p.games[i].n).length })).sort((a, b) => b.n - a.n), top = games[0].n;
-    const days = Array.from({ length: 14 }, (_, i) => { const from = start - (13 - i) * DAY, d = new Date(from); return { d: d.getDate(), full: `${d.getMonth() + 1}月${d.getDate()}日`, v: list.filter(p => p.at >= from && p.at < from + DAY).length }; }), high = Math.max(1, ...days.map(x => x.v)), base = list.length;
-    $('#out').innerHTML = `<div class="stats">${[['1回以上遊んだ人', played.length], ['今日開いた人', since(0)], ['7日以内に開いた人', since(6)], ['レートの対戦', battles]].map(([k, v]) => `<p><span>${k}</span><b>${n(v)}</b></p>`).join('')}</div>
-      <div class="two" style="margin-top:28px"><section><h2>どこまで進んだか</h2><ol class="rows">${row('開いた', base, base, pct(base, base))}${row('ニックネームを決めた', named, base, pct(named, base))}${row('レートで1回以上遊んだ', played.length, base, pct(played.length, base))}${row('10回以上遊んだ', deep, base, pct(deep, base))}</ol></section>
-      <section><h2>ゲームごとの対戦数</h2><ol class="rows">${games.map(g => row(g.name, g.n, top, `回・${g.who}人`)).join('')}</ol></section></div>
-      ${again(data.visits, o)}
-      <section style="margin-top:28px"><h2>最後に開いた日（14日間）</h2><ol class="days">${days.map(x => `<li title="${x.full}：${x.v}人" aria-label="${x.full} ${x.v}人"><b class="num">${x.v || ''}</b><div><i style="height:${x.v / high * 100}%"></i></div><span>${x.d}</span></li>`).join('')}</ol></section>
-      <section style="margin-top:28px"><h2>数える端末</h2><ul class="devs">${real.slice(0, 30).map(p => `<li><button class="cell" role="switch" aria-checked="${!skip(p, o)}" data-id="${p.id}"><span>${p.id === data.me ? 'この端末' : `対戦${n(total(p))}回・名前${p.named ? 'あり' : 'なし'}`}<small>最後に開いた ${new Date(p.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${p.id === data.me ? `・対戦${n(total(p))}回` : ''}</small></span><i class="sw"></i></button></li>`).join('')}</ul></section>
-      <p class="sub" style="margin-top:20px">自分の端末はオフにすると、上の数字から外れます。27日までの名前なし・対戦0回の端末${data.list.length - real.length}件は外してあります。スマホやパソコンごとに1人と数えます。フリー・友達の部屋・引き分けは対戦数に入りません。${all > base ? `内訳は、最近開いた${n(base)}人分です。` : ''}</p>`;
+    got = data; const real = data.list.filter(p => !test(p)), o = own(), list = real.filter(p => !skip(p, o)), all = data.all - (data.list.length - list.length), today = Visit.day(), wide = $('#devs') && $('#devs').open, all2 = got.all2 = folks(list, data), regs = all2.filter(p => p.reg).length, now = daySum(all2, today), sum = a => a[0] + a[1] + a[2], from = first(all2);
+    const seen = data.visits && data.visits.filter(v => !skip(v, o) && !early(v)), day = seen && Visit.daily(seen, today, 2), named = list.filter(p => p.named).length, played = list.filter(p => total(p)), deep = list.filter(p => total(p) >= 10).length, battles = list.reduce((a, p) => a + total(p), 0), base = list.length;
+    const games = G.map((g, i) => ({ name: NAME[g], n: list.reduce((a, p) => a + p.games[i].n, 0), who: list.filter(p => p.games[i].n).length })).sort((a, b) => b.n - a.n), top = games[0].n, was = (d, v, name) => d < START ? '' : `${name} ${n(v)}人`;
+    const tiles = [...(seen ? [['今日来た人', day[1].n, was(today - 1, day[0].n, '昨日')], ['今日初めて来た人', day[1].fresh, was(today - 1, day[0].fresh, '昨日')], ['7日間に来た人', Visit.within(seen, today - 6, today), was(today - 7, Visit.within(seen, today - 13, today - 7), '前の7日間')]] : []), ...(data.plays ? [['登録した人', regs, base ? `${n(base)}人のうち ${pct(regs, base)}` : ''], ['今日遊んだ回数', sum(now), today - 1 >= from ? `昨日 ${n(sum(daySum(all2, today - 1)))}回` : '']] : []), ['レート戦の合計', battles, played.length ? `1人あたり ${(battles / played.length).toFixed(1)}回` : '']];
+    $('#out').innerHTML = `<div class="stats">${tiles.map(([k, v, s]) => `<p><span>${k}</span><b>${n(v)}</b><small>${s}</small></p>`).join('')}</div>
+      ${seen ? flow(seen, today) : ''}${counts(all2, today)}${people(all2)}${seen ? keep(seen, today) : ''}
+      <div class="two"><section><h2>どこまで進んだか</h2><ol class="rows">${row('開いた', base, base, pct(base, base))}${row('ニックネームを決めた', named, base, pct(named, base))}${row('レートで1回以上遊んだ', played.length, base, pct(played.length, base))}${row('10回以上遊んだ', deep, base, pct(deep, base))}${data.plays ? row('Googleで登録した', regs, base, pct(regs, base)) : ''}</ol></section>
+      <section><h2>ゲームごとの対戦数</h2><ol class="rows">${games.map(g => row(g.name, g.n, top, g.folk ? `回・${n(g.who)}人・1人${(g.n / g.who).toFixed(1)}回` : '回')).join('')}</ol></section></div>
+      ${track(data)}
+      <details id="devs"${wide ? ' open' : ''}><summary>数える端末</summary><ul class="devs">${real.slice(0, 30).map(p => `<li><button class="cell" role="switch" aria-checked="${!skip(p, o)}" data-id="${p.id}"><span>${p.id === data.me ? 'この端末' : `${p.name ? esc(p.name) : '名前なし'}・対戦${n(total(p))}回`}<small>最後の記録 ${time(p.at)}${p.id === data.me ? `・対戦${n(total(p))}回` : ''}</small></span><i class="sw"></i></button></li>`).join('')}</ul><p class="sub" style="margin-top:12px">自分の端末はオフにすると、上の数字から外れます。</p></details>
+      <p class="sub">日付は日本時間です。同じGoogleで登録した端末は合わせて1人、登録していない人は端末ごとに1人と数えます。レート戦の合計に引き分けは入りません。登録・フリー・友達の部屋は、記録を始めてから開いた人の分だけです。27日までの名前なし・対戦0回の端末${data.list.length - real.length}件は外してあります。初めて来た日から31日以上たった人は、来た人数に入りません。${all > base ? `進み具合と対戦数は、最近の${n(base)}人分です。` : ''}${data.visits && data.visits.length >= 1000 ? '来た人数は、新しい1000人分です。' : ''}</p>`;
   }
-  $('#out').onclick = e => { const b = e.target.closest('[data-id]'); if (!b) return; const o = own(); o[b.dataset.id] = b.getAttribute('aria-checked') === 'true'; localStorage.setItem(OWN, JSON.stringify(o)); draw(got); $(`[data-id="${b.dataset.id}"]`).focus({ preventScroll: true }); };
-  async function load() { $('#again').disabled = true; try { const [a, visits] = await Promise.all([RateNet.everyone(), RateNet.visits()]); draw({ ...a, visits }); } catch { $('#out').innerHTML = '<p class="sub" role="status">読み込めませんでした。少し待って「更新」を押してください</p>'; } $('#again').disabled = false; }
+  $('#out').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return; const back = q => { const x = $(q); if (x) x.focus({ preventScroll: true }); }, v = b.dataset;
+    if (v.day) { pick = +v.day; draw(got); back(`[data-day="${v.day}"]`); } else if (v.only) { only = v.only; many = 30; draw(got); back(`[data-only="${only}"]`); } else if ('more' in v) { many += 30; draw(got); back('[data-more]'); }
+    else if (v.id) { const o = own(); o[v.id] = b.getAttribute('aria-checked') === 'true'; localStorage.setItem(OWN, JSON.stringify(o)); draw(got); back(`[data-id="${v.id}"]`); }
+  };
+  async function load() { // 読み直す間は前の数字を薄く残す。失敗しても前の数字は消さず、いつの数字かを出す
+    const b = $('#again'), w = $('#when'); b.disabled = true; $('#out').classList.add('wait'); w.hidden = false; w.textContent = '読み込んでいます';
+    try { const [a, visits, plays] = await Promise.all([RateNet.everyone(), RateNet.visits(), RateNet.plays()]); draw({ ...a, visits, plays, read: Date.now() }); w.textContent = `${time(got.read)} 時点の数字`; }
+    catch (e) { console.error(e); w.textContent = got ? `更新できませんでした。${time(got.read)} 時点の数字です` : '読み込めませんでした。少し待って「更新」を押してください'; }
+    $('#out').classList.remove('wait'); b.disabled = false;
+  }
   // のぞき見よけの鍵。数字のもとは順位表と同じ場所にあるので、本当に隠したい数字はここに足さない
   const SALT = '0ef8b00439a71a2143999f1093d18ca9', HASH = 'f6e8d5fd94ea13817dfe5a21b71c5de7eb3d8dc0595c78265edd2294f9572430', KEEP = 'rate-battle-ops', hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
   async function match(id, word) {
     const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(`${id}\n${word}`), 'PBKDF2', false, ['deriveBits']);
     return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt: Uint8Array.from(SALT.match(/../g), x => parseInt(x, 16)) }, k, 256)) === HASH;
   }
-  function open() { $('#key').remove(); $('#again').hidden = false; $('#out').innerHTML = '<p class="sub" role="status">読み込んでいます</p>'; load(); }
+  function open() { $('#key').remove(); $('#again').hidden = false; load(); }
   $('#again').onclick = load;
   if (sessionStorage.getItem(KEEP) === SALT) open(); else $('#key').hidden = false; // 同じタブでは、入れ直さなくてよい
   if ($('#key')) $('#key').onsubmit = async e => {

@@ -42,22 +42,22 @@ const RateNet = (function () {
     // つなぐ。そのGoogleに別の記録があれば、どちらを残すか ask で聞く（'google'＝Googleの記録、'mine'＝この端末の記録、空＝やめる）
     async open(ask) {
       const c = await connect(), { app } = await account(), u = sdk[1], au = u.getAuth(app);
-      try { const { user } = await u.linkWithPopup(au.currentUser, provider(u)); login = Promise.resolve({ app, user }); return 'ok'; }
+      try { const { user } = await u.linkWithPopup(au.currentUser, provider(u)); login = Promise.resolve({ app, user }); Plays.flush(); return 'ok'; }
       catch (e) {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e.code)) return 'cancel'; if (e.code !== 'auth/credential-already-in-use') throw e;
-        const cred = u.GoogleAuthProvider.credentialFromError(e), old = au.currentUser, visited = c.f.getDoc(c.f.doc(c.db, 'visits', old.uid)).then(s => s.exists() ? s.data() : null, () => null); // 選んでもらう間に読んでおく
+        const cred = u.GoogleAuthProvider.credentialFromError(e), old = au.currentUser, [visited, played] = ['visits', 'plays'].map(n => c.f.getDoc(c.f.doc(c.db, n, old.uid)).then(s => s.exists() ? s.data() : null, () => null)); // 選んでもらう間に読んでおく
         const keep = await ask(); if (!keep) return 'cancel';
-        clearTimeout(timer); sent = ''; const came = await visited;
-        await Promise.all([c.f.deleteDoc(c.f.doc(c.all, old.uid)), c.f.deleteDoc(c.f.doc(c.db, 'visits', old.uid)).catch(() => {})]); // この端末の古い記録は、順位と人数から外す
+        clearTimeout(timer); sent = ''; const came = await visited, did = await played;
+        await Promise.all([c.f.deleteDoc(c.f.doc(c.all, old.uid)), ...['visits', 'plays'].map(n => c.f.deleteDoc(c.f.doc(c.db, n, old.uid)).catch(() => {}))]); // この端末の古い記録は、順位と人数から外す
         // 古い匿名アカウントは old.delete() で消さない。Firebase の delete() は最後にログアウトするので、いま入ったGoogleのログインまで外れる
         const { user } = await u.signInWithCredential(au, cred); login = Promise.resolve({ app, user }); ready = null; pulled = true; sent = ''; for (const o of [cache, seen]) for (const k in o) delete o[k];
-        const n = await connect(), s = await n.f.getDoc(n.f.doc(n.all, n.uid)); if (came) visit({ first: came.first, seen: came.seen, old: came.old }).catch(() => {});
+        const n = await connect(), s = await n.f.getDoc(n.f.doc(n.all, n.uid)); if (came) visit({ first: came.first, seen: came.seen, old: came.old }).catch(() => {}); Plays.give(did || {}); // 遊んだ回数も、Googleの記録に足す
         if (s.exists() && keep !== 'mine') { for (const k of GAMES) Object.assign(mine[k], { run: 0, best: 0, hist: [] }); mine.log = []; take(s.data()); } else { mine.sent = ''; push(mine); } return 'ok';
       }
     },
     async out() { const { app } = await account(); clearTimeout(timer); await sdk[1].signOut(sdk[1].getAuth(app)); },
     async erase() { // 順位の記録と、Googleとのつながりを消す
-      const c = await connect(), { app } = await account(), u = sdk[1], me = u.getAuth(app).currentUser; clearTimeout(timer); await Promise.all([c.f.deleteDoc(c.f.doc(c.all, c.uid)), c.f.deleteDoc(c.f.doc(c.db, 'visits', c.uid)).catch(() => {})]);
+      const c = await connect(), { app } = await account(), u = sdk[1], me = u.getAuth(app).currentUser; clearTimeout(timer); await Promise.all([c.f.deleteDoc(c.f.doc(c.all, c.uid)), ...['visits', 'plays'].map(n => c.f.deleteDoc(c.f.doc(c.db, n, c.uid)).catch(() => {}))]); Plays.forget();
       try { await me.delete(); } catch (e) { if (e.code !== 'auth/requires-recent-login') throw e; await u.reauthenticateWithPopup(me, provider(u)); await me.delete(); }
     }
   };
@@ -79,12 +79,17 @@ const RateNet = (function () {
   function join(v, was) { if (!was) return v; let seen = was.seen; for (let k = 0; k <= 30; k++) { const d = v.first + k - was.first; if (v.seen & 1 << k && d >= 0 && d <= 30) seen |= 1 << d; } return { first: was.first, seen, old: was.old }; }
   async function visit(v) { if (!use) throw new Error('off'); const c = await connect(), at = c.f.doc(c.db, 'visits', c.uid), s = await c.f.getDoc(at); await c.f.setDoc(at, { ...join(v, s.exists() ? s.data() : null), at: c.f.serverTimestamp() }); }
   async function visits() { // 決まりが反映される前は読めないので null
-    try { const c = await connect(), { query, collection, orderBy, limit, getDocs } = c.f; return (await getDocs(query(collection(c.db, 'visits'), orderBy('first', 'desc'), limit(1000)))).docs.map(d => { const x = d.data(); return { id: d.id, first: int(x.first), seen: int(x.seen), old: !!x.old }; }); } catch { return null; }
+    try { const c = await connect(), { query, collection, orderBy, limit, getDocs } = c.f; return (await getDocs(query(collection(c.db, 'visits'), orderBy('first', 'desc'), limit(1000)))).docs.map(d => { const x = d.data(); return { id: d.id, first: int(x.first), seen: int(x.seen), old: !!x.old, at: x.at && x.at.toMillis ? x.at.toMillis() : 0 }; }); } catch { return null; }
   }
-  // 運営ダッシュボード（people.html）用。名前は「決めたかどうか」だけを返す。読み取り回数を抑えるため、最近開いた1000人まで
+  // 遊んだ回数（plays.js）。サーバーの分に足して保存する。reg＝Googleで登録しているのを最初に確かめた日（0は未登録）
+  async function played(x, google) { const c = await connect(), at = c.f.doc(c.db, 'plays', c.uid), s = await c.f.getDoc(at), was = s.exists() ? s.data() : {}; await c.f.setDoc(at, { ...Plays.add(was, x), reg: google ? int(was.reg) || Visit.day() : 0, at: c.f.serverTimestamp() }); }
+  async function plays() { // 決まりが反映される前は読めないので null
+    try { const c = await connect(), { query, collection, orderBy, limit, getDocs } = c.f; return (await getDocs(query(collection(c.db, 'plays'), orderBy('at', 'desc'), limit(1000)))).docs.map(d => { const x = d.data(); return { ...Plays.clean(x), id: d.id, reg: int(x.reg), at: x.at && x.at.toMillis ? x.at.toMillis() : 0 }; }); } catch { return null; }
+  }
+  // 運営ダッシュボード（people.html）用。名前はランキングに出ているものと同じ。読み取り回数を抑えるため、最近開いた1000人まで
   async function everyone() {
     const c = await connect(), { query, orderBy, limit, getDocs, getCount } = c.f, [all, docs] = await Promise.all([getCount(c.all), getDocs(query(c.all, orderBy('at', 'desc'), limit(1000)))]);
-    return { me: c.uid, all: all.data().count, list: docs.docs.map(d => { const x = d.data(), rec = Array.isArray(x.rec) ? x.rec.map(int) : []; return { id: d.id, named: !!x.name, at: x.at && x.at.toMillis ? x.at.toMillis() : 0, games: GAMES.map((g, i) => ({ n: (rec[i * 2] || 0) + (rec[i * 2 + 1] || 0), rate: int(x[g]) })) }; }) };
+    return { me: c.uid, all: all.data().count, list: docs.docs.map(d => { const x = d.data(), rec = Array.isArray(x.rec) ? x.rec.map(int) : []; return { id: d.id, name: String(x.name || '').slice(0, 8), named: !!x.name, at: x.at && x.at.toMillis ? x.at.toMillis() : 0, games: GAMES.map((g, i) => ({ n: (rec[i * 2] || 0) + (rec[i * 2 + 1] || 0), rate: int(x[g]) })) }; }) };
   }
-  return { use, account, google: use && GOOGLE ? google : null, onPull: (f, data) => { onPull = f; mine = data; }, test: { mark, newer, pack, join }, visit, visits, push, count, around, everyone, above: game => above[game] || 0 };
+  return { use, account, google: use && GOOGLE ? google : null, onPull: (f, data) => { onPull = f; mine = data; }, test: { mark, newer, pack, join }, visit, visits, played, plays, push, count, around, everyone, above: game => above[game] || 0 };
 })();

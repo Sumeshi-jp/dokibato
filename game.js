@@ -17,7 +17,7 @@
   }
   function load() { const d = read(); if (d.pending) { quit(d, d.pending); d.pending = null; } return d; } // pending は、前の版が残した負け分
   function quit(d, x) { // 途中で抜けた試合を負けにする
-    const g = GAMES[x.game] && d[x.game]; if (!g || !Number.isFinite(x.loss)) return; g.rate -= x.loss; g.lose++; g.run = 0; d.quits = (d.quits || 0) + 1; if (Array.isArray(x.foes) && x.foes.length) RateBots.report(x.game, x.foes.map(id => [id, x.loss / x.foes.length, x.foes.length > 1 ? 0 : 1])); Daily.quit(d); Stats.track(d, x.game, -x.loss, -1, true); d.notice = `途中で抜けたので負け　${GAMES[x.game][0]} −${x.loss}`;
+    const g = GAMES[x.game] && d[x.game]; if (!g || !Number.isFinite(x.loss)) return; g.rate -= x.loss; g.lose++; g.run = 0; d.quits = (d.quits || 0) + 1; Plays.note('rate', x.game); if (Array.isArray(x.foes) && x.foes.length) RateBots.report(x.game, x.foes.map(id => [id, x.loss / x.foes.length, x.foes.length > 1 ? 0 : 1])); Daily.quit(d); Stats.track(d, x.game, -x.loss, -1, true); d.notice = `途中で抜けたので負け　${GAMES[x.game][0]} −${x.loss}`;
   }
   function settle() { // 残っている負け分を片づける。ほかのタブで続いている試合は、そのタブが閉じるまで待つ
     let keys = []; try { keys = Object.keys(localStorage).filter(k => k.startsWith(PLAY) && k !== ME); } catch { return; }
@@ -304,13 +304,13 @@
   // units：賭けの何倍の増減か
   const victory = () => { const ms = BGM.jingle(); if (!ms) S.win(); return ms; }; // 勝利曲がまだ読み込めていなければ、短い音で代わり
   const NEXT = '<button class="again" data-a="home">ゲーム選択へ</button>'; // 登録がまだの人は、続けて遊ばずに選択画面へ戻る
-  function playEnd(units, title, note) { // フリーの結果。何も記録しない
+  function playEnd(units, title, note) { // フリーの結果。レートも戦績も動かない（遊んだ回数だけ plays.js で数える）
     const game = m.game, d = Math.round(units * m.stake), score = game === 'hilo' || game === 'market'; m = null; BGM.play(null); const tune = units > 0 ? victory() : 0; later(tune || 700, () => BGM.play('home'));
     const e = document.createElement('section'); e.className = 'sheet easy ' + (units > 0 ? 'won' : units < 0 ? 'lost' : 'even'); e.innerHTML = `<h1>${title}</h1>${score ? `<p class="delta num">${sign(d)}<small>点</small></p>` : ''}<div class="note2 ${score ? '' : 'big'}">${note}</div><div class="row">${waits() ? NEXT : `<button data-a="home">戻る</button><a class="btn" href="rules/${game}.html">ルール</a><button class="again" data-a="start" data-g="${game}">もう1回</button>`}</div>`;
     app.append(e); live.textContent = title; e.querySelector('.again').focus({ preventScroll: true }); if (units > 0) FX.buzz([30, 40, 60]); else if (units < 0) { S.lose(); FX.buzz(120); }
   }
   function finish(units, title, note) {
-    stop(); data.played = true; if (m.play) { save(); return playEnd(units, title, note); } if (m.rated) { if (m.fixed) Friend.stay(m.friend.k); else Friend.leave(); } const g = data[m.game], before = g.rate, game = m.game, own = paid(), foes = robots(), pays = m.pays || (foes.length === 1 ? [-units] : []), stake = m.stake;
+    stop(); data.played = true; Plays.note(m.play ? 'free' : 'rate', m.game); if (m.play) { save(); return playEnd(units, title, note); } if (m.rated) { if (m.fixed) Friend.stay(m.friend.k); else Friend.leave(); } const g = data[m.game], before = g.rate, game = m.game, own = paid(), foes = robots(), pays = m.pays || (foes.length === 1 ? [-units] : []), stake = m.stake;
     if (foes.length && pays.length) RateBots.report(game, foes.map((id, i) => [id, pays[i] * stake, Math.sign(pays[i])]));
     g.rate += Math.round(units * m.stake);
     if (units > 0) g.win++; if (units < 0) g.lose++; const news = Daily.record(data, game, units);
@@ -671,7 +671,7 @@
     if (!e) { m.waiting = true; return false; } F.n++; dfPut(e.c, e.p ? '出せない' : 'パス', e.x); return true;
   }
   function frEnd(pay, title, note) {
-    const d = Math.round(pay * (m.stake || 0)), was = m.have; stop(); data.played = true; save(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later((pay > 0 && victory()) || 700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
+    const d = Math.round(pay * (m.stake || 0)), was = m.have; stop(); data.played = true; Plays.note('room', m.game); save(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later((pay > 0 && victory()) || 700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
     e.innerHTML = `<h1>${title}</h1>${was === undefined ? '' : `<p class="delta num">${sign(d)}</p><p class="num">持ち分 ${num(was)} → <b>${num(was + d)}</b></p>`}<div class="note2 big">${note}</div><div class="row"><button data-a="lobby">${R && R.mine ? 'ゲームを選ぶ' : '部屋に戻る'}</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay < 0) S.lose(); if (R && !R.mine) later(9000, () => { if (Friend.room) frLobby(); }); // 友達は、少したつと部屋の画面へ自動で戻る
   }
   // ---- 大人数のゲーム（友達の部屋だけ。進め方は party.js）。届いた記録を順に受け取り、画面を描き直す ----
@@ -725,7 +725,7 @@
   }
   function ptOver(quiet) { // 結果。答えを見ながら話せるように、上に重ねず、その場に出す
     const g = m.g, bad = m.game === 'secret' ? Party.secret.misses(g).length : 0, good = m.game === 'secret' ? !bad : !!g.win === g.w.includes(m.seat), text = m.game === 'secret' ? bad ? '失敗' : '成功' : g.win ? '人狼の勝ち' : '市民の勝ち'; m.done = true; clearInterval(clock); if (m.game === 'secret') { const a = $('.ask'); if (!$('.verdict')) a.insertAdjacentHTML('beforebegin', `<p class="verdict ${good ? 'up' : 'down'}">${text}${bad ? `<small>ミス ${bad}枚</small>` : ''}</p>`); } ptDraw(); if (quiet) return;
-    closeAll(); data.played = true; save(); live.textContent = text; FX.burst(text, good ? 'up' : 'down'); scrollTo({ top: 0, behavior: FX.calm ? 'auto' : 'smooth' }); BGM.play(null); let ms = 0; if (good) ms = victory(); else S.lose(); later(ms || 900, () => BGM.play('home'));
+    closeAll(); data.played = true; Plays.note('room', m.game); save(); live.textContent = text; FX.burst(text, good ? 'up' : 'down'); scrollTo({ top: 0, behavior: FX.calm ? 'auto' : 'smooth' }); BGM.play(null); let ms = 0; if (good) ms = victory(); else S.lose(); later(ms || 900, () => BGM.play('home'));
   }
   function ptClock() { let last = 11; const tick = () => { const g = m.g, e = $('.clk b'); if (!e || !['talk', 'vote', 'guess'].includes(g.ph)) return; const left = Math.max(0, Math.ceil((g.end - Friend.now()) / 1000)), t = Math.min(left, g.ph === 'talk' ? m.max : 99); e.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; e.classList.toggle('down', left <= 10); if (left > 10) last = 11; else if (left < last && left) { last = left; S.tick(true); } }; m.max = Math.ceil((m.g.end - Friend.now()) / 1000 / 60) * 60; m.max = Math.max(...Party.TALK.map(v => v * 60).filter(v => v <= m.max), 60); tick(); clock = setInterval(tick, 200); }
   const ptBox = (c, t, w) => `<div class="word ${c}"><small>${t}</small><b style="--n:${[...String(w)].length}">${esc(String(w))}</b></div>`;
@@ -1004,7 +1004,7 @@
     else if (a === 'frstart') { if (b.dataset.busy) return; const R = Friend.room; const n = R ? Friend.people().filter(p => p.on).length : 0, k = R && R.rule.g; if (R && (n > Friend.seats(k) || n < Friend.min(k) && ROOM[k])) { frLobby(); return FX.burst(n < Friend.min(k) ? `${Friend.min(k)}人から` : `${Friend.seats(k)}人まで`); } b.dataset.busy = 1; Friend.start([0, 1, 2].map(() => P.names()[Math.floor(Math.random() * P.N)])).catch(() => { delete b.dataset.busy; }); }
     else if (a === 'leave') { if (Friend.room && Friend.room.mine && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '部屋を終わる'; b.classList.add('sure'); return; } Friend.leave(); frOut(); }
     else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = 'URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキドキバトルアーケード', text: /^\d{6}$/.test(Friend.room.code) ? `一緒に遊ぼう。合言葉は ${Friend.room.code}` : '一緒に遊ぼう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
-    else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
+    else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Plays.note('share'); Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
     else if (a === 'with') { friends(); scrollTo(0, 0); }
     else if (a === 'pick') choose(b.dataset.g); else if (a === 'rank') ranking(b.dataset.g);
     else if (a === 'bet') { data[b.dataset.g].bet = +b.dataset.i; save(); const c = b.closest('.bets'); c.querySelectorAll('[data-a="bet"]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }
