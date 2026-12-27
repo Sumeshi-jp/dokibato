@@ -66,12 +66,11 @@ const RateNet = (function () {
     const key = `${game}${rate}`; if (seen[game] && seen[game].key === key && Date.now() - seen[game].at < 3e5) return above[game];
     const c = await connect(), s = await c.f.getCount(c.f.query(c.all, c.f.where(game, '>', rate))); seen[game] = { key, at: Date.now() }; return above[game] = s.data().count;
   }
-  // 上位 n 人と、自分のすぐ上と下の3人ずつ（自分は除く）。floor＝ボットだけで並べたときの n 位のレート。届かない人は載らないので読まない
+  // 上位 n 人（自分は除く）。floor＝ボットだけで並べたときの n 位のレート。届かない人は載らないので読まない。自分より上の人数も数えておく
   async function around(game, rate, floor, n) {
-    const key = `${game}${rate}`; if (cache[key] && Date.now() - cache[key].at < 3e5) return cache[key].v;
-    const c = await connect(), { query, where, orderBy, limit, getDocs } = c.f, get = async (...q) => (await getDocs(query(c.all, ...q))).docs.filter(d => d.id !== c.uid).map(d => person(d, game));
-    const [top, up, down] = await Promise.all([get(where(game, '>=', floor), orderBy(game, 'desc'), limit(n + 1)), get(where(game, '>', rate), orderBy(game), limit(4)), get(where(game, '<=', rate), orderBy(game, 'desc'), limit(4))]);
-    await count(game, rate); return (cache[key] = { at: Date.now(), v: { top, up, down } }).v;
+    if (cache[game] && Date.now() - cache[game].at < 3e5) { await count(game, rate); return cache[game].v; }
+    const c = await connect(), { query, where, orderBy, limit, getDocs } = c.f, [s] = await Promise.all([getDocs(query(c.all, where(game, '>=', floor), orderBy(game, 'desc'), limit(n + 1))), count(game, rate)]);
+    return (cache[game] = { at: Date.now(), v: s.docs.filter(d => d.id !== c.uid).map(d => person(d, game)) }).v;
   }
   // 来た日の記録（visit.js）。レートとは別の場所に置くので、失敗してもレートの保存には影響しない
   // 同じGoogleで何台かで遊ぶ人は、来た日を合わせて1人分にする（最初の日はサーバーの分。あとから変えられない決まり）

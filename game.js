@@ -100,17 +100,17 @@
     d.innerHTML = `<h2>今日のお題</h2><ol>${Daily.list(data).map(x => `<li class="${x.now === x.need ? 'here' : ''}"><span>${x.text}</span><b class="num">${x.now}/${x.need}</b></li>`).join('')}</ol>${best.length ? `<h2>最高連勝</h2><ol>${best.map(k => `<li><span>${GAMES[k][0]}</span><b class="num">${data[k].best}</b></li>`).join('')}</ol>` : ''}<button>閉じる</button>`;
     document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
   }
-  function ranking(k) { // 上位100人と、1万位以内なら自分の前後。ボットと本物の人を合わせて並べる
-    const g = mine(k), { order } = P.table(k), a = P.above(k, g.rate), bots = (i, j) => [...order.slice(Math.max(0, i), j)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose };
-    const sort = l => l.sort((x, y) => y.rate - x.rate || !!y.me - !!x.me), row = (p, n) => `<li class="${p.me ? 'here' : ''}"><b class="num">${n}</b><span>${esc(p.name) || '名無し'}<small>${p.win}勝 ${p.lose}敗</small></span><b class="num">${num(p.rate)}</b></li>`;
-    const list = net => {
-      const me = a + N.above(k) + 1, top = sort([...bots(0, SHOW), ...net.top, ...(me <= SHOW ? [self] : [])]).slice(0, SHOW).map((p, i) => row(p, i + 1)).join('');
-      if (me <= SHOW) return top; if (me > TOP) return `${top}<li class="gap">…</li>${row(self, '圏外')}`;
-      const up = sort([...bots(a - 3, a), ...net.up]).slice(-3), down = sort([...bots(a, a + 3), ...net.down]).slice(0, 3);
-      return `${top}<li class="gap">…</li>${[...up, self, ...down].map((p, i) => [p, me - up.length + i]).filter(([, n]) => n > SHOW).map(([p, n]) => row(p, n)).join('')}`;
+  function ranking(k) { // 上位10人。「もっと見る」で100人まで。自分の順位は下に固定する。ボットと本物の人を合わせて並べる
+    const g = mine(k), { order } = P.table(k), a = P.above(k, g.rate), bots = [...order.slice(0, SHOW)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose }; let real = [], all = false;
+    const cells = (p, n) => `<b class="num">${n}</b><span>${esc(p.name) || '名無し'}<small>${p.win}勝 ${p.lose}敗</small></span><b class="num">${num(p.rate)}</b>`;
+    const d = document.createElement('dialog'), el = s => d.querySelector(s); d.className = 'help ranks'; d.innerHTML = `<h2>${k === 'total' ? '総合' : GAMES[k][0]}</h2><ol></ol><button class="all">もっと見る</button><div class="self here"></div><button>閉じる</button>`;
+    const draw = () => {
+      const me = a + N.above(k) + 1, l = [...bots, ...real, ...(me <= SHOW ? [self] : [])].sort((x, y) => y.rate - x.rate || !!y.me - !!x.me).slice(0, all ? SHOW : 10);
+      el('ol').innerHTML = l.map((p, i) => `<li class="${p.me ? 'here' : ''}">${cells(p, i + 1)}</li>`).join(''); el('.all').hidden = all; el('.self').innerHTML = cells(self, me > TOP ? '圏外' : me);
     };
-    const d = document.createElement('dialog'); d.className = 'help ranks'; d.innerHTML = `<h2>${k === 'total' ? '総合' : GAMES[k][0]}</h2><ol>${list({ top: [], up: [], down: [] })}</ol><button>閉じる</button>`; document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
-    N.around(k, g.rate, bots(SHOW - 1, SHOW)[0].rate, SHOW).then(net => { if (d.open) d.querySelector('ol').innerHTML = list(net); }).catch(() => {});
+    draw(); document.body.append(d); d.onclose = () => d.remove(); d.showModal();
+    d.onclick = e => { const b = e.target.closest('button'); if (b && b.className === 'all') { S.tap(); all = true; draw(); const x = el('ol').children[10]; x.tabIndex = -1; x.focus({ preventScroll: true, focusVisible: false }); } else if (e.target === d || b) d.close(); };
+    N.around(k, g.rate, bots[SHOW - 1].rate, SHOW).then(top => { real = top; if (d.open) draw(); }).catch(() => {});
   }
   function choose(k) { // タイルを押すと、下から賭ける数（倍率）と「勝負」が出る。遊びモードは選ぶものがないので、すぐ始まる
     if (play) return start(k);
@@ -145,7 +145,12 @@
     app.innerHTML = `${topBar('solo')}${data.notice ? `<p class="down">${data.notice}</p>` : ''}
       <button class="today" data-a="today" aria-haspopup="dialog"><b>今日のお題</b><span class="dots">${Daily.list(data).map(x => `<i class="${x.now === x.need ? 'on' : ''}"></i>`).join('')}</span>${Daily.days(data) ? `<span class="num">${Daily.days(data)}日連続</span>` : ''}</button>
       <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num${num(data[k].rate).length > 4 ? ' long' : ''}">${num(data[k].rate)}</span>${heads(k)}</button>`).join('')}</div>`;
-    data.notice = null; save(); N.push(data); setTimeout(signup);
+    data.notice = null; save(); N.push(data); setTimeout(signup); setTimeout(ribbons, 30);
+  }
+  // カードの左下の黒い帯。1万位以内のときだけ順位を出す。計算が重いので、画面を出してから1枚ずつ付ける
+  function ribbons() {
+    const box = $('.tiles:not(.frt)'), put = k => { const e = box.querySelector(`[data-g="${k}"]`), n = P.rank(k, data[k].rate) + N.above(k); let i = e.querySelector('.rib'); if (n > TOP) { if (i) i.remove(); e.classList.remove('ranked'); return; } if (!i) { i = document.createElement('span'); i.className = 'rib'; e.append(i); e.classList.add('ranked'); } i.textContent = `${num(n)}位`; };
+    const next = l => { if (!l.length || !box.isConnected) return; put(l[0]); N.count(l[0], data[l[0]].rate).then(() => { if (box.isConnected) put(l[0]); }).catch(() => {}); setTimeout(next, 0, l.slice(1)); }; if (box) next(Object.keys(GAMES));
   }
   // ルールとサイト紹介を、ゲームの上に重ねて開く。別のページへ移らないので、BGMが止まらない
   function doc(href) {
@@ -346,7 +351,7 @@
   // ---- 4. ブラックジャック（4人で、21に一番近い人が負けた人の賭けをもらう。同点なら山分け。場の1枚は全員が使う。相手の手札は最後まで伏せる） ----
   const J = E.blackjack, NAT = 'ブラックジャック', full = list => m.field.concat(list);
   function bjStart() {
-    const all = [m.foe]; while (all.length < 3) { const p = P.find(r, 'blackjack', data.blackjack.rate, m.foe.id); if (!all.some(x => x.id === p.id)) all.push(p); }
+    const all = m.rivals || rivals();
     const foes = all.map((p, i) => ({ ...p, key: 'deg'[i], at: 'f' + i, cards: [], done: false, sk: E.skill(p.rate) }));
     Object.assign(m, { deck: J.deck(r), field: [], mine: [], foes, foeC: foes[0].cards, foeD: foes[1].cards, foeE: foes[2].cards, turn: false, done: false });
     bjBoard(bar('ルール')); later(1600, () => { if (J.natural(full(m.mine))) { m.done = true; FX.burst(NAT, 'up'); return later(900, () => bjFoe(0)); } bjTurn(); });
@@ -400,7 +405,7 @@
   const face = c => D.isJ(c) ? '<b class="jk">JOKER</b>' : `<b>${O.RANK[O.rank(c)]}</b><em>${O.SUIT[O.suit(c)]}</em>`, isRed = c => !D.isJ(c) && [1, 2].includes(O.suit(c)) ? ' red' : '';
   const cardName = c => D.isJ(c) ? 'ジョーカー' : ['スペード', 'ハート', 'ダイヤ', 'クラブ'][O.suit(c)] + 'の' + O.RANK[O.rank(c)];
   function dfStart() {
-    const all = [m.foe]; while (all.length < 3) { const p = P.find(r, 'daifugo', data.daifugo.rate, m.foe.id); if (!all.some(x => x.id === p.id)) all.push(p); }
+    const all = m.rivals || rivals();
     Object.assign(m, { g: D.start(r, D.clean(D.ROOM)), foes: all.map(p => ({ ...p, sk: E.skill(p.rate) })), sel: [], mine: false });
     dfBoard(bar('ルール')); dfFirst(700);
   }
@@ -546,8 +551,10 @@
       $('.seats').innerHTML = l.map(p => `<li><b>${esc(String(p.name))}</b><span>${[p.u === R.host && 'ホスト', p.u === R.uid && '自分'].filter(Boolean).join('・')}</span></li>`).join(''); $('.play > [data-a=invite], [data-a=invite]').hidden = l.length > 3; $('.cut').hidden = !lost; $('.cut').textContent = lost;
     } else if (m.foes && $('.offline')) { $('.offline').textContent = lost; m.foes.forEach((p, i) => $(m.game === 'poker' ? '.seat.foe' : `.f${i}`).classList.toggle('away', !!p.u && !(R.guests[p.u] && R.guests[p.u].on))); }
   }
-  function frGame(x) { // 配られた。席は、自分が 0 になるように回す
-    if (x.me < 0) { if (!m || !m.lobby) frLobby(); return; } stop(); app.querySelectorAll('dialog').forEach(e => e.remove()); document.querySelectorAll('dialog.help').forEach(e => e.remove()); scrollTo(0, 0); r = Math.random; const N4 = x.seats.length, at = i => (i + x.me) % N4;
+  function frGame(x, go) { // 配られた。席は、自分が 0 になるように回す
+    if (x.me < 0) { if (!m || !m.lobby) frLobby(); return; }
+    if (x.st && !go && m && m.seek) { if (m.met) return; m.met = true; return versus(x.seats.map((_, i) => x.seats[(i + x.me) % x.seats.length]).slice(1).map(p => ({ name: esc(String(p.name)), rate: Math.trunc(+p.r) || 0, u: p.u })), () => { if (Friend.room) frGame(x, true); }); } // 相手を見せてから始める。その間に届いた手は、始まってから順に進む
+    stop(); app.querySelectorAll('dialog').forEach(e => e.remove()); document.querySelectorAll('dialog.help').forEach(e => e.remove()); scrollTo(0, 0); r = Math.random; const N4 = x.seats.length, at = i => (i + x.me) % N4;
     const foes = x.seats.slice(1).map((_, i) => ({ name: esc(String(x.seats[at(i + 1)].name)), u: x.seats[at(i + 1)].u })), turn = (x.turn - x.me + N4) % N4; m = { game: x.g, friend: { k: x.k, n: 0 }, seat: x.me, foes }; const top = (link, own = link) => x.st ? bar(own) : frBar(link); if (x.st) { foes.forEach((p, i) => { p.rate = Math.trunc(+x.seats[at(i + 1)].r) || 0; }); Object.assign(m, { rated: true, stake: Math.max(1, Math.trunc(+x.st) || 1), mult: 1 }); risk(); guard(x.seats[0].u); } app.className = 'play'; BGM.play(x.g); FX.kit(x.g);
     if (x.g === 'bomb') { Object.assign(m, { foe: foes[0], net: true, waiting: true }); return bombStart(turn ? 'bot' : 'me'); }
     if (x.g === 'poker') { Object.assign(m, { foe: foes[0], meC: x.hand.slice(), botC: [-1, -1], board: [], first: turn ? 'bot' : 'me', st: -1, put: { me: 1, bot: 1 }, bets: { me: 0, bot: 0 } }); pokerBoard(top('役'), ''); }
@@ -711,18 +718,30 @@
 
   // ---- 五目ならべとグラビティ。盤は 0＝空き、1＝自分、2＝相手。レート戦は人どうし（match.js）、相手がいなければボット ----
   const DUEL = ['gomoku', 'gravity'], SEEK = 10, SEATS = { poker: 2, bomb: 2, blackjack: 4, daifugo: 4 }; // SEEK：相手を探す秒数
-  function seek() { // レートの近い人を探す画面。見つかるまでは、賭けていないので抜けても負けにならない
-    const me = m, g = data[m.game]; app.innerHTML = `${topBar()}<div class="seek"><h2>相手を探しています</h2><p class="num">${SEEK}</p></div><button class="bottom" data-a="unseek">やめる</button>`; let left = SEEK;
-    clock = setInterval(() => { left = Math.max(0, left - 1); $('.seek .num').textContent = left; S.tick(); }, 1000);
-    if (SEATS[m.game]) { pool(me).catch(() => null).then(ok => { if (m !== me || ok) return; if (Friend.room) Friend.leave(); stop(); S.raise(); alone(); }); return; }
-    Match.find(m.game, { name: data.name, rate: g.rate, stake: m.stake }, SEEK * 1000, (t, v) => { if (m === me) boardNet(t, v); }).then(x => {
-      if (m !== me) return; stop(); if (x) { Object.assign(m, { net: true, stake: x.stake, foe: { id: -1, name: esc(x.foe.name), rate: x.foe.rate }, turn: x.first ? 1 : 2 }); } S.raise(); FX.buzz([30, 40, 30]); boardStart();
+  // レートの近い人を探す画面（稲妻VS）。上が自分、下が相手。見つかるまでは、賭けていないので抜けても負けにならない
+  function seek() {
+    const me = m, k = m.game, g = data[k]; m.seek = true; let left = SEEK; const self = () => vsOne({ name: myName(), rate: g.rate }, P.rank(k, g.rate) + N.above(k));
+    app.innerHTML = `<div class="vs"><div class="a"><div class="in">${self()}</div></div><div class="b"><div class="in"><p class="rk">?</p><p class="wait"><span>相手を探しています</span> <b class="num">${SEEK}</b></p></div></div><button class="bottom" data-a="unseek">やめる</button></div>`; live.textContent = '相手を探しています';
+    N.count(k, g.rate).then(() => { if (m === me && $('.vs')) $('.vs .a .in').innerHTML = self(); }).catch(() => {});
+    clock = setInterval(() => { left = Math.max(0, left - 1); $('.vs .wait .num').textContent = left; S.tick(); }, 1000);
+    if (SEATS[k]) { pool(me).catch(() => null).then(ok => { if (m !== me || ok) return; if (Friend.room) Friend.leave(); versus(SEATS[k] > 2 ? rivals() : [m.foe], alone); }); return; }
+    Match.find(k, { name: data.name, rate: g.rate, stake: m.stake }, SEEK * 1000, (t, v) => { if (m === me) boardNet(t, v); }).then(x => {
+      if (m !== me) return; if (x) Object.assign(m, { net: true, stake: x.stake, foe: { id: -1, u: 1, name: esc(x.foe.name), rate: x.foe.rate }, turn: x.first ? 1 : 2 }); versus([m.foe], boardStart);
     });
   }
+  const vsOne = (p, n) => `<p class="nm">${p.name}</p>${n <= TOP ? `<p class="rk">${num(n)}<small>位</small></p><p class="rt">レート ${num(p.rate)}</p>` : `<p class="rk no"><small>レート</small>${num(p.rate)}</p>`}`;
+  // 相手の順位。自分より上の人数をもとに数える（自分より下なら自分の分を足し、上にいる本物の人は、その人自身を引く）。u があれば本物の人
+  const foeRank = (k, p) => Math.max(1, P.rank(k, p.rate) + N.above(k) + (p.rate <= data[k].rate ? 1 : p.u ? -1 : 0));
+  function versus(foes, then) { // 相手が決まった。「?」を相手の名前と順位に変え、少し見せてから始める
+    const k = m.game, box = $('.vs .b .in'); stop(); $('.vs > .bottom').hidden = true; foes = foes.map(p => ({ ...p, n: foeRank(k, p) }));
+    box.innerHTML = foes.length === 1 ? vsOne(foes[0], foes[0].n) : `<ul>${foes.map(p => `<li><span class="nm">${p.name}<small>レート ${num(p.rate)}</small></span>${p.n <= TOP ? `<b class="rk">${num(p.n)}<small>位</small></b>` : ''}</li>`).join('')}</ul>`; box.parentNode.classList.add('hit');
+    const say = document.createElement('i'); say.innerHTML = `相手は${foes.map(p => p.name + (p.n <= TOP ? `、${p.n}位` : '')).join('。')}`; live.textContent = say.textContent; S.raise(); FX.buzz([30, 40, 30]); app.querySelectorAll('.vs .in').forEach(e => FX.shake(e)); later(1600, then);
+  }
+  function rivals() { const all = [m.foe]; while (all.length < 3) { const p = P.find(r, m.game, data[m.game].rate, m.foe.id); if (!all.some(x => x.id === p.id)) all.push(p); } return m.rivals = all; } // 4人のゲームの、ボットの相手3人
   async function pool(me) { // 2〜4人の部屋に入る。試合が始まると frGame が画面を切り替える。始まらなければ false（ボットと対戦）
     const k = me.game, need = SEATS[k], z = ms => new Promise(ok => setTimeout(ok, ms)), rate = data[k].rate; if (Friend.room) await Friend.leave(); if (m !== me) return true;
     const x = await Match.gather(k, { name: data.name || '名無し', rate, stake: me.stake }, SEEK * 1000, need, { ...D.ROOM, g: k }); if (m !== me) { if (x && Friend.room) Friend.leave(); return true; } if (!x) return false;
-    me.found = true; $('.seek h2').textContent = '相手が見つかりました'; $('.seek .num').hidden = true; if (!x.host) { await Friend.join(x.code, data.name || '名無し'); if (m !== me && !(m && m.rated)) { Friend.leave(); return true; } for (let i = 0; i < 40 && m === me && Friend.room; i++) await z(300); return m !== me; }
+    me.found = true; $('.vs .wait span').textContent = '相手が見つかりました'; $('.vs .wait .num').hidden = true; if (!x.host) { await Friend.join(x.code, data.name || '名無し'); if (m !== me && !(m && m.rated)) { Friend.leave(); return true; } for (let i = 0; i < 40 && m === me && Friend.room; i++) await z(300); return m !== me; }
     const want = Object.keys(x.list), here = () => Friend.room ? Friend.people().filter(p => p.on && (p.u === Friend.uid() || x.list[p.u])) : []; for (let i = 0; i < 20 && m === me && here().length <= want.length; i++) await z(300); if (m !== me) { Friend.leave(); return true; }
     const all = here().filter(p => p.u !== Friend.uid()); if (!all.length) return false; const bots = []; while (bots.length < need - 1) { const p = P.find(r, k, rate, -1); if (!bots.some(q => q.name === p.name)) bots.push({ name: p.name, r: p.rate }); }
     await Friend.start(bots, { stake: Math.min(me.stake, ...all.map(p => x.list[p.u].stake)), rates: { [Friend.uid()]: rate, ...Object.fromEntries(all.map(p => [p.u, x.list[p.u].rate])) } }); for (let i = 0; i < 20 && m === me; i++) await z(300); return m !== me;
@@ -752,6 +771,7 @@
   }
   const boardActs = () => acts(m.game === 'gomoku' ? '<button class="lime" id="put" data-a="set" aria-disabled="true">置く</button>' : '');
   function boardTurn() {
+    if (m.late && !m.end) { const t = m.late; m.late = null; return boardNet(t); } // 相手を見せている間に、相手が抜けていた
     if (m.end) return; const mine = m.mine = m.turn === 1; $('.seat.me').classList.toggle('act', mine); $('.seat.foe').classList.toggle('act', !mine); $('.bd').classList.toggle('go1', mine); boardActs();
     if (mine) return timed(() => boardPick(m.sel >= 0 ? m.sel : E[m.game].act(r, m.b, 1, 0))); // 時間切れ：選んであればそこ、なければ弱いボットと同じ手
     if (m.net) return boardIn(); later(700 + r() * 900, () => boardPut(E[m.game].act(r, m.b, 2, m.sk)));
