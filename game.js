@@ -283,7 +283,7 @@
   function risk(mult = m.mult) { if (m.play) return; if (!held && navigator.locks) { held = true; navigator.locks.request(ME, () => new Promise(() => {})).catch(() => {}); } try { localStorage.setItem(ME, JSON.stringify({ game: m.game, loss: m.stake * mult })); } catch { /* 保存できなくても遊べる */ } save(); }
   // バトルは、自分の賭けを先に出し、勝つと相手の賭けと合わせて受け取る。相場は倍率だけを見せる
   const battle = () => !['market', 'hilo'].includes(m.game), paid = () => battle() ? m.stake * m.mult : 0;
-  const pot = () => m.game === 'hilo' ? m.stake : !battle() ? m.mult + '倍' : m.stake * (m.game === 'daifugo' ? 2 : m.game === 'poker' ? m.put.me + m.put.bot : m.game === 'blackjack' ? 4 : 2 * m.mult);
+  const pot = () => m.game === 'hilo' ? m.stake : !battle() ? m.mult + '倍' : Math.round(m.stake * (m.game === 'daifugo' ? 2 : m.game === 'poker' ? m.put.me + m.put.bot : m.game === 'blackjack' ? 4 / (m.split || 1) : 2 * m.mult));
   const bar = link => m.play ? `<div class="bar easy"><button class="nav" data-a="home">やめる</button><b>${GAMES[m.game][0]}</b>${link ? `<button class="text" data-a="help">${link}</button>` : `<a class="text" href="rules/${m.game}.html">ルール</a>`}</div>` : `<div class="bar"><span class="sub">レート <b id="now" class="num">${num(data[m.game].rate - paid())}</b></span>${link ? `<button class="text" data-a="help">${link}</button>` : ''}<span class="sub">${battle() ? '勝てば ' : m.game === 'hilo' ? '賭け ' : ''}<b id="pot" class="num">${pot()}</b></span></div>`;
   function bumpPot() { if (m.play) return; $('#now').textContent = num(data[m.game].rate - paid()); if ($('#pot').textContent === String(pot())) return; $('#pot').textContent = pot(); FX.pop($('#pot'), 1.6); }
   // units：賭けの何倍の増減か
@@ -429,7 +429,7 @@
     if (w === 'c' || w === 'p') later(180, () => { openCard(key); if (w === 'p') bjTotal('me', m.mine); });
   }
   function bjTotal(who, list) { // 場の札を足した合計
-    const t = J.total(full(list)), e = $(`.${who} .tot`); e.textContent = t.soft && t.n < 21 && who === 'me' && !m.done ? `${t.n - 10}/${t.n}` : t.n; e.classList.toggle('down', t.n > 21); FX.pop(e, 1.3);
+    const t = J.total(full(list)), e = $(`.${who} .tot`); const two = t.soft && t.n < 21 && who === 'me' && !m.done; e.textContent = two ? `${t.n - 10}/${t.n}` : t.n; e.classList.toggle('two', two); e.classList.toggle('down', t.n > 21); FX.pop(e, 1.3);
   }
   const bjMark = who => app.querySelectorAll('.seat').forEach(e => e.classList.toggle('act', e.classList.contains(who || '-')));
   function bjTurn() { if (m.done) return m.foes.every(p => p.done) ? later(500, bjEnd) : bjFoe(0); m.turn = true; bjMark('me'); acts('<button class="lime" data-a="hit">もらう</button><button data-a="stand">止める</button>'); timed(() => bjAct('stand')); }
@@ -457,7 +457,8 @@
     bjMark(''); const hands = [m.mine, ...m.foes.map(p => p.cards)].map(full), win = J.winners(hands), units = J.share(win, 0, 4), show = c => { const n = J.total(c).n; return J.natural(c) ? NAT : n > 21 ? `${n} バースト` : n; };
     let at = 0; m.foes.forEach(p => { p.cards.forEach((_, k) => later(at += 200, () => openCard(p.key + k))); later(at += 300, () => { did(p.at, ''); bjTotal(p.at, p.cards); S.say(); }); at += 500; });
     later(at += 100, () => { FX.pop($('.me .tot'), 1.3); S.say(); });
-    later(at += 1200, () => { if (!units) return FX.burst('引き分け'); app.querySelectorAll('.seat .flip').forEach(e => e.classList.add(win.some(i => e.closest(['.me', '.f0', '.f1', '.f2'][i])) ? 'win' : 'dim')); app.querySelectorAll('.field .flip').forEach(e => e.classList.add('win')); if (win.length > 1) FX.burst(m.play ? '同点' : `${win.length}人で山分け`); });
+    later(at += 1200, () => { if (win.length > 1 && (!m.friend || m.rated)) { m.split = win.length; bumpPot(); } if (!units) return FX.burst('引き分け'); // 同点なら、上の「勝てば」を1人分の受け取りに直す
+      app.querySelectorAll('.seat .flip').forEach(e => e.classList.add(win.some(i => e.closest(['.me', '.f0', '.f1', '.f2'][i])) ? 'win' : 'dim')); app.querySelectorAll('.field .flip').forEach(e => e.classList.add('win')); if (win.length > 1) FX.burst(m.play ? '同点' : `${win.length}人で山分け`); });
     later(at += units && win.length < 2 ? 900 : 1300, () => (m.friend && !m.rated ? frEnd : finish)(units, !units ? '引き分け' : units < 0 ? '負け' : win.length > 1 ? m.play ? '同点で勝ち' : '山分け' : '勝ち', [myName(), ...m.foes.map(p => p.name)].map((n, i) => `<div class="cmp trio ${units && win.includes(i) ? 'win' : ''}"><span>${n}</span><b>${show(hands[i])}</b></div>`).join('')));
   }
 
@@ -481,9 +482,9 @@
     const g = m.g; m.foes.forEach((p, i) => { const n = g.hands[i + 1].length; $(`.f${i} .left b`).textContent = n || ''; $(`.f${i} .left`).className = 'left' + (n ? n <= 3 ? ' few' : '' : ' none'); });
     const now = [g.omen && 'オーメン', g.rev && '革命中', g.back && 'Jバック', g.lock && '縛り ' + [...new Set(g.lock)].map(s => O.SUIT[s]).join(''), g.part && '片縛り ' + g.part.map(s => O.SUIT[s]).join(''), g.num && '数字縛り', g.dir < 0 && '逆回り'].filter(Boolean); $('.revo').hidden = !now.length; $('.revo').textContent = now.join('・'); $('.pile').innerHTML = pile.map(c => `<span class="cd${isRed(c)}">${face(c)}</span>`).join(''); dfPast(pile); mood();
   }
-  function dfPast(pile) { // 場が流れるまでに出た札を、いまの札の後ろに古い順で並べる。流れたら消す
+  function dfPast(pile) { // 場が流れるまでに出た札を、いまの札の後ろに古い順で並べる。流れたら消す。数字が隠れない間隔を保ち、入りきらなければ横に滑らせる（最初は新しい札の側を見せる）
     if (!pile.length) m.trail = []; const old = (m.trail || []).slice(0, -1), box = $('.past'), n = old.flat().length; box.style.setProperty('--n', Math.max(1, n - 1)); box.style.setProperty('--k', Math.max(0, old.length - 1));
-    box.innerHTML = old.map(l => l.map((c, i) => `<span class="cd${isRed(c)}${i ? '' : ' top'}">${face(c)}</span>`).join('')).join('');
+    box.innerHTML = old.map(l => l.map((c, i) => `<span class="cd${isRed(c)}${i ? '' : ' top'}">${face(c)}</span>`).join('')).join(''); box.scrollLeft = box.scrollWidth;
   }
   function dfHand() { // 自分の手札。強い順に右へ。出せない札は暗くする
     const g = m.g, w = m.mine && g.wait, ok = new Set(m.mine && !w ? D.moves(g.hands[0], g, 1).flat() : []), can = c => w ? w.t !== 'stop' || D.str(c) === 1 : ok.has(c) || D.isJ(c) && ok.has(D.JOKER), way = D.way(g) ? -1 : 1;
