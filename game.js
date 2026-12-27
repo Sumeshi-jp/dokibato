@@ -97,15 +97,15 @@
     d.innerHTML = `<h2>今日のお題</h2><ol>${Daily.list(data).map(x => `<li class="${x.now === x.need ? 'here' : ''}"><span>${x.text}</span><b class="num">${x.now}/${x.need}</b></li>`).join('')}</ol>${best.length ? `<h2>最高連勝</h2><ol>${best.map(k => `<li><span>${GAMES[k][0]}</span><b class="num">${data[k].best}</b></li>`).join('')}</ol>` : ''}<button>閉じる</button>`;
     document.body.append(d); d.onclick = e => { if (e.target === d || e.target.closest('button')) d.close(); }; d.onclose = () => d.remove(); d.showModal();
   }
-  function rankList(k, box) { // ランキングの中身。上位10人、「もっと見る」で100人まで。自分は下に固定する。ボットと本物の人を合わせて並べる
-    const g = mine(k), { order } = P.table(k), a = P.above(k, g.rate), bots = [...order.slice(0, SHOW)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose }; let real = [], all = false;
+  function rankList(k, box) { // ランキングの中身。上位100人を一続きに並べ、自分は下に固定する。ボットと本物の人を合わせて並べる
+    const g = mine(k), { order } = P.table(k), a = P.above(k, g.rate), bots = [...order.slice(0, SHOW)].map(id => P.get(k, id)), self = { me: 1, name: data.name || 'あなた', rate: g.rate, win: g.win, lose: g.lose }; let real = [];
     const cells = (p, n) => `<b class="num">${n}</b><span>${esc(p.name) || '名無し'}<small>${p.win}勝 ${p.lose}敗</small></span><b class="num">${num(p.rate)}</b>`;
-    const el = s => box.querySelector(s); box.innerHTML = '<ol></ol><button class="all">もっと見る</button><div class="self here"></div>';
+    const el = s => box.querySelector(s); box.innerHTML = '<ol></ol><div class="self here"></div>';
     const draw = () => {
-      const me = a + N.above(k) + 1, l = [...bots, ...real, ...(me <= SHOW ? [self] : [])].sort((x, y) => y.rate - x.rate || !!y.me - !!x.me).slice(0, all ? SHOW : 10);
-      el('ol').innerHTML = l.map((p, i) => `<li class="${p.me ? 'here' : ''}">${cells(p, i + 1)}</li>`).join(''); el('.all').hidden = all; el('.self').innerHTML = cells(self, me > TOP ? '圏外' : me);
+      const me = a + N.above(k) + 1, l = [...bots, ...real, ...(me <= SHOW ? [self] : [])].sort((x, y) => y.rate - x.rate || !!y.me - !!x.me).slice(0, SHOW);
+      el('ol').innerHTML = l.map((p, i) => `<li class="${p.me ? 'here' : ''}">${cells(p, i + 1)}</li>`).join(''); el('.self').innerHTML = cells(self, me > TOP ? '圏外' : me);
     };
-    draw(); el('.all').onclick = e => { e.stopPropagation(); S.tap(); all = true; draw(); const x = el('ol').children[10]; x.tabIndex = -1; x.focus({ preventScroll: true, focusVisible: false }); };
+    draw();
     N.around(k, g.rate, bots[SHOW - 1].rate, SHOW).then(top => { real = top; if (box.isConnected) draw(); }).catch(() => {});
   }
   function ranking(k) { // 賭けの画面と戦績から、1つのゲームのランキングを下から出す
