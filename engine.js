@@ -352,13 +352,13 @@
       }
       return -1;
     },
-    act(r, b, p, sk = 1) { // 弱いほど、相手の狙いを見落とし、形の良し悪しもぶれる
+    act(r, b, p, sk = 1) { // 弱いほど、四や三を見落とし、2つの脅しを狙わず、形の良し悪しもぶれる。先読みは強さ0.35（レート1240）から
       const all = this.near(b); if (!all.length) return b.findIndex((v, i) => !v && i === (b.length - 1) / 2);
-      const sees = r() < .5 + .5 * sk, blur = .55 * (1 - sk), list = all.map(i => {
-        const me = this.worth(this.shape(b, i, p)), foe = this.worth(this.shape(b, i, 3 - p)); if (me >= 1e6) return [i, 1e9]; if (foe >= 1e6) return [i, r() < .9 + .1 * sk ? 1e8 : 0]; // 五と、五を止める手
-        return [i, (me * 1.15 + (sees ? foe : Math.min(foe, 60))) * (1 - blur * r()) + r()];
+      const low = 1 - sk, stops = r() < 1 - .1 * low - .2 * low * low, sees = r() < 1 - .7 * low, plans = r() < 1 - low * low, blur = .85 * low, list = all.map(i => {
+        const me = this.worth(this.shape(b, i, p)), foe = this.worth(this.shape(b, i, 3 - p)); if (me >= 1e6) return [i, 1e9]; if (foe >= 1e6 && stops) return [i, 1e8]; if (foe >= 1e6) return [i, 0]; // 五と、五を止める手
+        return [i, ((plans ? me : Math.min(me, 500)) * 1.15 + (sees ? foe : Math.min(foe, 60))) * (1 - blur * r()) + r()];
       }).sort((x, y) => y[1] - x[1]);
-      if (list[0][1] >= 1e8 || r() > sk) return list[0][0];
+      if (list[0][1] >= 1e8 || r() > (sk - .35) / .65) return list[0][0];
       const go = this.chase(b, p); if (go >= 0) return go;
       for (const [i] of list.slice(0, 8)) { b[i] = p; const bad = this.chase(b, 3 - p, { n: 60 }, 4) >= 0; b[i] = 0; if (!bad) return i; } // 打ったあとに、四の連続で負けない手を選ぶ
       return list[0][0];
@@ -381,11 +381,11 @@
       let any = false; for (const x of this.ORDER) { const i = this.cell(b, x); if (i < 0) continue; any = true; const next = now + this.gain(b, i, p); b[i] = p; const v = this.four(b, i) ? 1e4 + deep : deep ? -this.search(b, 3 - p, deep - 1, -hi, -lo, -next) : next; b[i] = 0; if (v > lo) lo = v; if (lo >= hi) return lo; }
       return any ? lo : 0;
     },
-    act(r, b, p, sk = 1) { // 強いほど先まで読む。弱いと、ときどき読まずに落とす
-      const open = this.ORDER.filter(x => this.cell(b, x) >= 0), wins = q => open.find(x => { const i = this.cell(b, x); b[i] = q; const w = this.won(b, i); b[i] = 0; return w; });
-      const me = wins(p), foe = wins(3 - p); if (me !== undefined) return me; if (foe !== undefined && r() < .85 + .15 * sk) return foe;
-      if (r() < .3 * (1 - sk)) return open[Math.floor(r() * open.length)];
-      const deep = Math.round(sk * 6), noise = 14 * (1 - sk); let best = open[0], top = -1e9;
+    act(r, b, p, sk = 1) { // 強いほど先まで読む。弱いと、相手の三を見落とし、ときどき読まずに落とす
+      const open = this.ORDER.filter(x => this.cell(b, x) >= 0), low = (1 - sk) ** 1.5, wins = q => open.find(x => { const i = this.cell(b, x); b[i] = q; const w = this.won(b, i); b[i] = 0; return w; });
+      const me = wins(p), foe = wins(3 - p); if (me !== undefined) return me; if (foe !== undefined) { if (open.length < 2 || r() < 1 - .28 * low) return foe; open.splice(open.indexOf(foe), 1); } // 見落としたら、そこには落とさない
+      if (r() < .45 * low) return open[Math.floor(r() * open.length)];
+      const deep = Math.round(6 * sk ** 1.6), noise = 30 * low; let best = open[0], top = -1e9;
       const now = this.value(b, p); for (const x of open) { const i = this.cell(b, x), next = now + this.gain(b, i, p); b[i] = p; const v = -this.search(b, 3 - p, deep, -1e9, noise + 1 - top, -next) + r() * (noise + .5); b[i] = 0; if (v > top) { top = v; best = x; } }
       return best;
     }

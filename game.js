@@ -872,7 +872,7 @@
   function boardTurn() {
     if (m.late && !m.end) { const t = m.late; m.late = null; return boardNet(t); } // 相手を見せている間に、相手が抜けていた
     if (m.end) return; const mine = m.mine = m.turn === 1; $('.seat.me').classList.toggle('act', mine); $('.seat.foe').classList.toggle('act', !mine); $('.bd').classList.toggle('go1', mine); boardActs();
-    if (mine) return timed(() => boardPick(m.sel >= 0 ? m.sel : E[m.game].act(r, m.b, 1, 0))); // 時間切れ：選んであればそこ、なければ弱いボットと同じ手
+    if (mine) return timed(() => boardPick(m.sel >= 0 ? m.sel : E[m.game].act(r, m.b, 1, m.sk))); // 時間切れ：選んであればそこ、なければ同じくらいのレートのボットと同じ手
     if (m.net) return boardIn(); later(700 + r() * 900, () => boardPut(E[m.game].act(r, m.b, 2, m.sk)));
   }
   function boardSel(i) { // 五目：1回目で場所を選び、同じ場所をもう一度押すか「置く」で決める
