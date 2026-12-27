@@ -12,7 +12,7 @@ const Share = (function () {
     g.fillStyle = x.d > 0 ? '#c6f135' : x.d < 0 ? '#ff8a7a' : '#f7f7f2'; g.fillRect(0, 0, 1200, 630); g.fillStyle = '#0d0d0f'; g.fillRect(0, 0, 1200, 118); if (logo.naturalWidth) g.drawImage(logo, 44, 12, 94 * logo.naturalWidth / logo.naturalHeight, 94);
     put(x.name + (x.run > 1 ? `　${x.run}連勝` : ''), 56, 204, `900 58px ${JP}`, 1080); put(sign(x.d), 48, 470, `700 310px ${NUM}`, 1090);
     put('レート', 56, 578, `800 38px ${JP}`); put(num(x.rate), 190, 584, `700 84px ${NUM}`);
-    if (x.place) { g.textAlign = 'right'; put(x.place, 1144, 578, `900 64px ${JP}`); put('順位はボットを含みます', 1144, 612, `600 20px ${JP}`); }
+    if (x.place) { g.textAlign = 'right'; put(x.place, 1144, 578, `900 64px ${JP}`); put('ランキングはボットを含みます', 1144, 612, `600 20px ${JP}`); }
     return new Promise((ok, ng) => c.toBlob(b => b ? ok(b) : ng(new Error('image')), 'image/png'));
   }
   async function open(x) {

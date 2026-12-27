@@ -1,4 +1,4 @@
-// Googleログインの画面。1回目のゲームが終わったら、選択画面で登録してもらう（must）。メニューからはいつでも開ける
+// Googleログインの画面。1回目のゲームが終わったら、選択画面で登録してもらう（must）。アカウントのタブからはいつでも開ける
 const Login = (function () {
   'use strict';
   const inApp = /Line\/|Instagram|FBAN|FBAV|FB_IAB|; wv\)/i.test(navigator.userAgent); // アプリの中の画面では、Googleがログインを止めている
@@ -19,7 +19,7 @@ const Login = (function () {
         const x = await G.open(() => ask('このGoogleには、別の端末の記録があります。どちらを使いますか？選ばなかった方のレートと戦績は消えます。', ['mine', 'この端末の記録'], ['google', 'Googleの記録']).then(v => { if (v) say('記録を切り替えています', true); return v; })).finally(() => removeEventListener('focus', back)); if (x !== 'ok') return say(must ? '登録がまだ終わっていません' : ''); user = await G.user(); if (must) { d.close(); return done(); } view(); say('ログインしました'); done();
       },
       out: async () => { if (!await ask('この端末からは記録が消えます。もう一度ログインすれば戻ります。', ['1', 'ログアウトする'])) return; say('ログアウトしています', true); await G.out(); fresh(); },
-      erase: async () => { if (!await ask('レート・戦績・順位と、Googleとのつながりを全部消します。元には戻せません。', ['1', '全部消す'])) return; say('消しています', true); await G.erase(); fresh(); }
+      erase: async () => { if (!await ask('レート・戦績・ランキングと、Googleとのつながりを全部消します。元には戻せません。', ['1', '全部消す'])) return; say('消しています', true); await G.erase(); fresh(); }
     };
     view(); document.body.append(d);
     d.onclick = async e => {

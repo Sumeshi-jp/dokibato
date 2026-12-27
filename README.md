@@ -10,4 +10,4 @@
 
 HTML・CSS・JavaScript だけで動きます。`index.html` を開くか、`python3 -m http.server` で起動してください。テストは `node tests/sim.js`（数分かかります）と `node tests/board.js`（30秒ほど）。
 
-名前・レート・勝敗は Firebase に匿名で保存し、順位に表示します。
+名前・レート・勝敗は Firebase に匿名で保存し、ランキングに表示します。
