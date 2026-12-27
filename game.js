@@ -287,7 +287,7 @@
     stop(); r = E.rng((Date.now() ^ Math.random() * 1e9) >>> 0);
     const g = data[game], b = picks(game), v = b[Math.min(g.bet, b.length - 1)], lev = game === 'market' && v;
     m = { game, play, stake: lev ? E.market.UNIT : play ? 100 : v, mult: play ? 1 : lev || 1, foe: P.find(r, game, g.rate, lastFoe) };
-    lastFoe = m.foe.id; m.sk = E.skill(m.foe.rate); app.className = 'play'; BGM.play(game); FX.kit(game); if (!play && battle()) return seek(); alone(); }
+    lastFoe = m.foe.id; m.sk = E.skill(m.foe.rate, game); app.className = 'play'; BGM.play(game); FX.kit(game); if (!play && battle()) return seek(); alone(); }
   function alone() { const game = m.game; risk(); ({ gomoku: boardStart, gravity: boardStart, poker: pokerStart, blackjack: bjStart, daifugo: dfStart, hilo: hiloStart, bomb: bombStart, market: marketStart })[game]();
   }
   const robots = () => m.play || m.friend || m.rated || m.net || !battle() ? [] : (m.rivals || [m.foe]).map(p => p.id); // この端末だけで進めている試合の、ボットの相手。人と同じ部屋のボットは、進行役の端末が記録する（friend.js）
