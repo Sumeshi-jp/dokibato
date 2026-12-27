@@ -101,7 +101,7 @@ ${table(['場面', '決まり'], [['盤の大きさ', '横7列・縦6段'], ['�
 ${list('ul', ['真ん中の列を通る並びが一番多いので、真ん中を取ると有利です。', '落とす前に、その上に相手が置くとどうなるかを確かめます。自分の石が、相手の足場になることがあります。', '左右どちらに置いても4つになる形を作れば、相手は片方しか止められません。'])}
 ${duel}${betBig}` }
 };
-const about = { title: 'ドキバトについて（遊び方・レートと順位のしくみ）', desc: 'ドキバトは、ダウンロードなしで遊べる無料のブラウザゲームです。8つのゲームの紹介、レートと順位のしくみ、対戦相手、保存されるデータについて説明します。', h1: 'ドキバトについて', lead: 'ドキバトは、自分のレートを賭けて遊ぶ無料のブラウザゲームです。ダウンロードなしで、すぐ遊べます。スマホでもパソコンでも遊べます。', body: `
+const about = { title: 'ドキドキバトルアーケードについて（遊び方・レートと順位のしくみ）', desc: 'ドキドキバトルアーケードは、ダウンロードなしで遊べる無料のブラウザゲームです。8つのゲームの紹介、レートと順位のしくみ、対戦相手、保存されるデータについて説明します。', h1: 'ドキドキバトルアーケードについて', lead: 'ドキドキバトルアーケードは、自分のレートを賭けて遊ぶ無料のブラウザゲームです。ダウンロードなしで、すぐ遊べます。スマホでもパソコンでも遊べます。', body: `
 <h2>遊べるゲーム</h2>
 ${table(['ゲーム', '内容'], [['poker', '1対1のテキサスホールデム'], ['daifugo', '4人で手札を早くなくす'], ['blackjack', '4人で21に近づける'], ['hilo', '次の札が上か下かを当て続ける'], ['bomb', '爆発する前に爆弾を渡す'], ['market', '架空の値動きを60秒間売買する'], ['gomoku', '1対1で先に5つ並べる'], ['gravity', '1対1で石を落として4つ並べる']].map(([k, v]) => [`<a href="rules/${k}.html">${GAMES[k]}</a>`, v])).replace(/ class="n"/g, '')}
 <h2>レートのしくみ</h2>
@@ -124,11 +124,11 @@ const four = '<h2>レートモードの対戦相手</h2><p>レートの近い、
 for (const [k, t] of [['poker', duel], ['bomb', duel], ['daifugo', four], ['blackjack', four]]) PAGES[k].body += t; // 人と当たるゲームのページに、対戦相手の説明を足す
 const footer = (now, up) => { // 全ページ共通。now＝今のページ
   const item = (k, href, name) => `<li><a href="${up}${href}"${k === now ? ' aria-current="page"' : ''}>${name}</a></li>`;
-  return `<footer class="site${now ? '' : ' top'}"><div class="in"><a class="logo" href="${up || './'}"><img src="${up}logo.svg" alt="ドキバト" width="131" height="42" loading="lazy"></a><p>自分のレートを賭けて遊ぶ、無料のブラウザゲーム。ダウンロードなしで、すぐ遊べます。</p><nav aria-label="ルールとサイト紹介"><h2>ルール</h2><ul>${Object.keys(GAMES).map(k => item(k, `rules/${k}.html`, GAMES[k])).join('')}${item('about', 'about.html', 'このサイトについて')}</ul></nav><p class="end">お金は使いません。対戦相手と順位にはボットを含みます。</p></div></footer>`;
+  return `<footer class="site${now ? '' : ' top'}"><div class="in"><a class="logo" href="${up || './'}"><img src="${up}logo.svg" alt="ドキドキバトルアーケード" width="174" height="52" loading="lazy"></a><p>自分のレートを賭けて遊ぶ、無料のブラウザゲーム。ダウンロードなしで、すぐ遊べます。</p><nav aria-label="ルールとサイト紹介"><h2>ルール</h2><ul>${Object.keys(GAMES).map(k => item(k, `rules/${k}.html`, GAMES[k])).join('')}${item('about', 'about.html', 'このサイトについて')}</ul></nav><p class="end">お金は使いません。対戦相手と順位にはボットを含みます。</p></div></footer>`;
 };
 function html(k, p) {
-  const up = k === 'about' ? '' : '../', url = URL + (k === 'about' ? 'about.html' : `rules/${k}.html`), title = k === 'about' ? p.title : `${p.title}｜ドキバト`;
-  const crumbs = JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'ドキバト', item: URL }, { '@type': 'ListItem', position: 2, name: p.h1, item: url }] });
+  const up = k === 'about' ? '' : '../', url = URL + (k === 'about' ? 'about.html' : `rules/${k}.html`), title = k === 'about' ? p.title : `${p.title}｜ドキドキバトルアーケード`;
+  const crumbs = JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'ドキドキバトルアーケード', item: URL }, { '@type': 'ListItem', position: 2, name: p.h1, item: url }] });
   const go = `<a class="go" href="${k === 'about' ? './' : `../#${k}`}">${k === 'about' ? '遊ぶ' : `${GAMES[k]}を遊ぶ`}</a>`;
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -152,7 +152,7 @@ function html(k, p) {
 <script type="application/ld+json">${crumbs}</script>
 </head>
 <body>
-<header><a href="${up || './'}"><img src="${up}icon.svg" alt="" width="36" height="36"><img class="w" src="${up}logo.svg" alt="ドキバト" width="88" height="28"></a></header>
+<header><a href="${up || './'}"><img src="${up}icon.svg" alt="" width="36" height="36"><img class="w" src="${up}logo.svg" alt="ドキドキバトルアーケード" width="134" height="40"></a></header>
 <main>
 <h1>${p.h1.replace(/の(?=.)/g, 'の<wbr>')}</h1>
 <p class="lead">${p.lead}</p>
