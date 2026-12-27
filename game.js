@@ -709,7 +709,7 @@
   // ---- 五目ならべとグラビティ。盤は 0＝空き、1＝自分、2＝相手。レート戦は人どうし（match.js）、相手がいなければボット ----
   const DUEL = ['gomoku', 'gravity'], SEEK = 10, SEATS = { poker: 2, bomb: 2, blackjack: 4, daifugo: 4 }; // SEEK：相手を探す秒数
   function seek() { // レートの近い人を探す画面。見つかるまでは、賭けていないので抜けても負けにならない
-    const me = m, g = data[m.game]; app.innerHTML = `${topBar()}<div class="seek"><h2>相手を探しています</h2><p class="num">${SEEK}</p><p class="sub">見つからなければボットと対戦します</p></div><button class="bottom" data-a="unseek">やめる</button>`; let left = SEEK;
+    const me = m, g = data[m.game]; app.innerHTML = `${topBar()}<div class="seek"><h2>相手を探しています</h2><p class="num">${SEEK}</p></div><button class="bottom" data-a="unseek">やめる</button>`; let left = SEEK;
     clock = setInterval(() => { left = Math.max(0, left - 1); $('.seek .num').textContent = left; S.tick(); }, 1000);
     if (SEATS[m.game]) { pool(me).catch(() => null).then(ok => { if (m !== me || ok) return; if (Friend.room) Friend.leave(); stop(); S.raise(); alone(); }); return; }
     Match.find(m.game, { name: data.name, rate: g.rate, stake: m.stake }, SEEK * 1000, (t, v) => { if (m === me) boardNet(t, v); }).then(x => {
@@ -719,7 +719,7 @@
   async function pool(me) { // 2〜4人の部屋に入る。試合が始まると frGame が画面を切り替える。始まらなければ false（ボットと対戦）
     const k = me.game, need = SEATS[k], z = ms => new Promise(ok => setTimeout(ok, ms)), rate = data[k].rate; if (Friend.room) await Friend.leave(); if (m !== me) return true;
     const x = await Match.gather(k, { name: data.name || '名無し', rate, stake: me.stake }, SEEK * 1000, need, { ...D.ROOM, g: k }); if (m !== me) { if (x && Friend.room) Friend.leave(); return true; } if (!x) return false;
-    me.found = true; $('.seek h2').textContent = '相手が見つかりました'; $('.seek .num').hidden = true; $('.seek .sub').hidden = true; if (!x.host) { await Friend.join(x.code, data.name || '名無し'); if (m !== me && !(m && m.rated)) { Friend.leave(); return true; } for (let i = 0; i < 40 && m === me && Friend.room; i++) await z(300); return m !== me; }
+    me.found = true; $('.seek h2').textContent = '相手が見つかりました'; $('.seek .num').hidden = true; if (!x.host) { await Friend.join(x.code, data.name || '名無し'); if (m !== me && !(m && m.rated)) { Friend.leave(); return true; } for (let i = 0; i < 40 && m === me && Friend.room; i++) await z(300); return m !== me; }
     const want = Object.keys(x.list), here = () => Friend.room ? Friend.people().filter(p => p.on && (p.u === Friend.uid() || x.list[p.u])) : []; for (let i = 0; i < 20 && m === me && here().length <= want.length; i++) await z(300); if (m !== me) { Friend.leave(); return true; }
     const all = here().filter(p => p.u !== Friend.uid()); if (!all.length) return false; const bots = []; while (bots.length < need - 1) { const p = P.find(r, k, rate, -1); if (!bots.some(q => q.name === p.name)) bots.push({ name: p.name, r: p.rate }); }
     await Friend.start(bots, { stake: Math.min(me.stake, ...all.map(p => x.list[p.u].stake)), rates: { [Friend.uid()]: rate, ...Object.fromEntries(all.map(p => [p.u, x.list[p.u].rate])) } }); for (let i = 0; i < 20 && m === me; i++) await z(300); return m !== me;
