@@ -9,10 +9,11 @@
 
   function load() {
     const d = {}; for (const k in GAMES) d[k] = { rate: 1000, win: 0, lose: 0, bet: 1 }; d.muted = false; d.bgm = true; d.sel = 'poker'; d.name = '';
-    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; d.today = s.today; d.days = s.days; d.log = Stats.clean(s.log); d.asked = !!s.asked; } } catch { /* 読めなければ最初から */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { if (s.odeko && !s.poker) s.poker = s.odeko; if (s.pending && s.pending.game === 'odeko') s.pending.game = 'poker'; for (const k in GAMES) Object.assign(d[k], s[k]); d.muted = !!s.muted; d.bgm = typeof s.bgm === 'boolean' ? s.bgm : !s.muted; if (GAMES[s.sel]) d.sel = s.sel; if (typeof s.name === 'string') d.name = s.name.slice(0, 8); d.pending = s.pending; d.today = s.today; d.days = s.days; d.log = Stats.clean(s.log); d.sent = s.sent; d.played = !!s.played; } } catch { /* 読めなければ最初から */ }
     if (d.pending) { const g = d[d.pending.game]; if (g) { g.rate -= d.pending.loss; g.lose++; g.run = 0; Stats.track(d, d.pending.game, -d.pending.loss, -1, true); d.notice = `途中で抜けたので負け　${GAMES[d.pending.game][0]} −${d.pending.loss}`; } d.pending = null; }
     return d;
   }
+  const rename = v => { v = v.trim().slice(0, 8); if (v) data.name = v; }; // 名前は必須。空にしたら前のまま
   const save = () => { try { const { notice, ...s } = data; localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 保存できなくても遊べる */ } };
   // 賭けは持ちレートの約3・5・10%。途中で賭けが増えない大富豪・ブラックジャック・五目ならべ・グラビティは、約5・10・20%。少ないときやマイナスのときは 10・20・30（20・40・60）
   const BIG = ['daifugo', 'blackjack', 'gomoku', 'gravity'], bets = (rate, big) => (big ? [.05, .1, .2] : [.03, .05, .1]).map((p, i) => Math.max((big ? 20 : 10) * (i + 1), Math.floor(rate * p / 10) * 10));
@@ -75,7 +76,7 @@
   function unpack(v) { // 届いた記録は、数字と形を確かめてから使う
     const n = (x, lo) => Number.isFinite(x) ? Math.max(lo, Math.min(1e6, Math.trunc(x))) : null; if (!v || typeof v !== 'object' || !v.g) return false; const g = {};
     for (const k in GAMES) { const a = v.g[k]; if (!Array.isArray(a)) continue; const [rate, win, lose, run, best] = a.map((x, i) => n(x, i ? 0 : -1e6)); if ([rate, win, lose].some(x => x === null || x === undefined)) return false; g[k] = { rate, win, lose, run: run || 0, best: best || 0, hist: [] }; }
-    if (!Object.keys(g).length) return false; for (const k in g) Object.assign(data[k], g[k]); data.log = []; data.name = String(v.name || '').slice(0, 8);
+    if (!Object.keys(g).length) return false; for (const k in g) Object.assign(data[k], g[k]); data.log = []; data.name = String(v.name || '').slice(0, 8) || data.name;
     data.days = v.days && typeof v.days.last === 'string' && Number.isFinite(v.days.n) ? { last: v.days.last, n: n(v.days.n, 0) } : undefined; data.today = undefined; save(); N.push(data); return true;
   }
   function carry(done) {
@@ -132,15 +133,18 @@
   function lounge() { // 遊びモードのゲーム選択。行を押すとすぐ始まり、「ルール」で説明が開く
     stop(); m = null; at = home; app.className = 'home'; BGM.play('home'); FX.kit('home');
     app.innerHTML = `${topBar('solo')}<h2 class="mode">遊びモード</h2><ul class="lounge">${Object.keys(GAMES).map(k => `<li><button data-a="start" data-g="${k}"><span class="tile ${k}">${ART[k]}</span><span class="name"><b>${GAMES[k][0]}</b><small>${HOW[k]}</small></span></button><a class="text" href="rules/${k}.html" aria-label="${GAMES[k][0]}のルール">ルール</a></li>`).join('')}</ul>`;
-    save(); N.push(data);
+    save(); N.push(data); setTimeout(signup);
   }
+  // 1回目のゲーム（モードは問わない）が終わったら、選択画面でGoogle登録をしてもらう
+  const signup = () => { if (!waits() || m || !data.name || document.querySelector('dialog[open]') || !$('.tiles, .lounge') || $('.sheet')) return; Login.open(() => at(), true); };
+  const waits = () => Login.need() && (data.played || Object.keys(GAMES).some(k => data[k].win + data[k].lose));
   function home() { // 一人で遊ぶゲームを選ぶ画面
     if (play) return lounge(); at = home;
     stop(); m = null; app.className = 'home'; BGM.play('home'); FX.kit('home');
     app.innerHTML = `${topBar('solo')}${data.notice ? `<p class="down">${data.notice}</p>` : ''}
       <button class="today" data-a="today" aria-haspopup="dialog"><b>今日のお題</b><span class="dots">${Daily.list(data).map(x => `<i class="${x.now === x.need ? 'on' : ''}"></i>`).join('')}</span>${Daily.days(data) ? `<span class="num">${Daily.days(data)}日連続</span>` : ''}</button>
       <div class="tiles">${Object.keys(GAMES).map(k => `<button class="tile ${k}" data-a="pick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span class="num">${num(data[k].rate)}</span></button>`).join('')}</div>`;
-    data.notice = null; save(); N.push(data);
+    data.notice = null; save(); N.push(data); setTimeout(signup);
   }
   // ルールとサイト紹介を、ゲームの上に重ねて開く。別のページへ移らないので、BGMが止まらない
   function doc(href) {
@@ -175,30 +179,32 @@
   function menu() { // 右から出るメニュー。名前・音・ゲームごとの成績（押すと順位）・リセット。閉じるときに保存する
     const d = document.createElement('dialog'); d.className = 'menu'; d.setAttribute('aria-label', 'メニュー');
     const recs = () => Object.keys(GAMES).map(k => `<button class="line more" data-k="${k}"><span>${GAMES[k][0]}<small>${data[k].win}勝 ${data[k].lose}敗</small></span><em class="num">${place(k)}</em></button>`).join('');
-    d.innerHTML = `<div class="top"><button class="x">完了</button></div><h2>メニュー</h2><div class="group"><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>効果音</span><i class="sw"></i></button><button class="line" id="bgm" role="switch" aria-checked="${data.bgm}"><span>BGM</span><i class="sw"></i></button><button class="line more" id="stat"><span>戦績</span></button><button class="line more" id="carry"><span>記録の引き継ぎ</span></button></div><h3>順位</h3><div class="group recs">${recs()}</div><h3>ルール</h3><nav class="group">${Object.keys(GAMES).map(k => `<a class="line" href="rules/${k}.html">${GAMES[k][0]}</a>`).join('')}<a class="line" href="about.html">このサイトについて</a></nav><div class="group"><button id="wipe" class="line">レートを全部1000に戻す</button></div><p class="sub">対戦相手と順位にはボットを含みます</p>`;
+    d.innerHTML = `<div class="top"><button class="x">完了</button></div><h2>メニュー</h2><div class="group"><label class="line"><span>名前</span><input id="name" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="あなた" value="${esc(data.name)}"></label><button class="line" id="snd" role="switch" aria-checked="${!data.muted}"><span>効果音</span><i class="sw"></i></button><button class="line" id="bgm" role="switch" aria-checked="${data.bgm}"><span>BGM</span><i class="sw"></i></button><button class="line more" id="stat"><span>戦績</span></button>${Login.on() ? `<button class="line more" id="goo"><span>Googleログイン</span><em>${Login.user ? 'ログイン中' : ''}</em></button>` : ''}<button class="line more" id="carry"><span>記録の引き継ぎ</span></button></div><h3>順位</h3><div class="group recs">${recs()}</div><h3>ルール</h3><nav class="group">${Object.keys(GAMES).map(k => `<a class="line" href="rules/${k}.html">${GAMES[k][0]}</a>`).join('')}<a class="line" href="about.html">このサイトについて</a></nav><div class="group"><button id="wipe" class="line">レートを全部1000に戻す</button></div><p class="sub">対戦相手と順位にはボットを含みます</p>`;
     document.body.append(d); const el = s => d.querySelector(s); let sure = false;
     d.onclick = e => {
       if (e.target === d || e.target.closest('.x')) return d.close(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.k) { S.tap(); return ranking(b.dataset.k); }
       if (b.id === 'snd') { data.muted = !data.muted; FX.mute(data.muted); save(); S.tap(); b.setAttribute('aria-checked', !data.muted); }
       if (b.id === 'bgm') { data.bgm = !data.bgm; BGM.on(data.bgm); save(); S.tap(); b.setAttribute('aria-checked', data.bgm); }
-      if (b.id === 'stat') { S.tap(); data.name = el('#name').value.trim().slice(0, 8); return record(); }
-      if (b.id === 'carry') { data.name = el('#name').value.trim().slice(0, 8); return carry(() => { el('#name').value = data.name; d.close(); }); }
+      if (b.id === 'stat') { S.tap(); rename(el('#name').value); return record(); }
+      if (b.id === 'goo') { S.tap(); rename(el('#name').value); return Login.open(() => { el('#name').value = data.name; b.querySelector('em').textContent = 'ログイン中'; el('.recs').innerHTML = recs(); }); }
+      if (b.id === 'carry') { rename(el('#name').value); return carry(() => { el('#name').value = data.name; d.close(); }); }
       if (b.id === 'wipe') { if (!sure) { sure = true; b.textContent = 'もう一度押すと、レートと成績が消えます'; return; } for (const k in GAMES) Object.assign(data[k], { rate: 1000, win: 0, lose: 0, run: 0, best: 0, hist: [] }); data.log = []; save(); d.close(); }
     };
     el('#name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); };
-    d.onclose = () => { data.name = el('#name').value.trim().slice(0, 8); save(); d.remove(); if (!m) at(); }; d.showModal(); el('.x').focus({ focusVisible: false });
+    d.onclose = () => { rename(el('#name').value); save(); d.remove(); if (!m) at(); }; d.showModal(); el('.x').focus({ focusVisible: false });
     Promise.all(Object.keys(GAMES).map(k => N.count(k, data[k].rate))).then(() => { if (d.open) el('.recs').innerHTML = recs(); }).catch(() => {});
   }
-  function hello() { // 初めて開いたときにニックネームを聞く。「あとで」でも遊べて、聞くのは1回だけ
+  function hello() { // ニックネームは必須。決めるまで閉じない
     const d = document.createElement('dialog'); d.className = 'choose hello'; d.setAttribute('aria-label', 'ニックネーム');
-    d.innerHTML = '<form method="dialog"><h2>ニックネーム</h2><input id="nick" maxlength="8" autocomplete="nickname" enterkeyhint="done" aria-label="ニックネーム" placeholder="8文字まで"><p class="sub">順位表に出ます。本名は入れないでください</p><button class="lime go">決定</button><button type="button" class="text later">あとで</button></form>';
-    document.body.append(d); const i = d.querySelector('#nick'), go = d.querySelector('.go'), on = () => { go.disabled = !i.value.trim(); }; i.oninput = on; on(); d.querySelector('.later').onclick = () => d.close();
-    d.querySelector('form').onsubmit = () => { data.name = i.value.trim().slice(0, 8); S.tap(); };
-    d.onclose = () => { data.asked = true; save(); d.remove(); if (data.name) { N.push(data); if (Friend.room) Friend.rename(data.name); const f = $('#frname'); if (f) f.value = data.name; } if (m && m.lobby) frRoom(); }; d.showModal();
+    d.innerHTML = '<form method="dialog"><h2>ニックネーム</h2><input id="nick" maxlength="8" autocomplete="nickname" enterkeyhint="done" aria-label="ニックネーム" placeholder="8文字まで"><p class="sub">順位表に出ます。本名は入れないでください</p><button class="lime go">決定</button></form>';
+    document.body.append(d); const i = d.querySelector('#nick'), go = d.querySelector('.go'), on = () => { go.disabled = !i.value.trim(); }; i.oninput = on; on(); d.setAttribute('closedby', 'none'); d.addEventListener('cancel', e => e.preventDefault());
+    d.querySelector('form').onsubmit = () => { rename(i.value); S.tap(); };
+    d.onclose = () => { d.remove(); if (!data.name) return hello(); save(); { N.push(data); if (Friend.room) Friend.rename(data.name); const f = $('#frname'); if (f) f.value = data.name; } if (m && m.lobby) frRoom(); signup(); }; d.showModal();
   }
   let lastFoe = -1;
   const place = k => { const n = P.rank(k, data[k].rate) + N.above(k); return n <= TOP ? `${num(n)}位` : '圏外'; };
   function start(game) {
+    if (waits()) return home();
     scrollTo(0, 0);
     stop(); r = E.rng((Date.now() ^ Math.random() * 1e9) >>> 0);
     const g = data[game], b = picks(game), v = b[Math.min(g.bet, b.length - 1)], lev = game === 'market' && v;
@@ -214,21 +220,22 @@
   function bumpPot() { if (m.play) return; $('#now').textContent = num(data[m.game].rate - paid()); if ($('#pot').textContent === String(pot())) return; $('#pot').textContent = pot(); FX.pop($('#pot'), 1.6); }
   // units：賭けの何倍の増減か
   const victory = () => { const ms = BGM.jingle(); if (!ms) S.win(); return ms; }; // 勝利曲がまだ読み込めていなければ、短い音で代わり
+  const NEXT = '<button class="again" data-a="home">ゲーム選択へ</button>'; // 登録がまだの人は、続けて遊ばずに選択画面へ戻る
   function playEnd(units, title, note) { // 遊びモードの結果。何も記録しない
     const game = m.game, d = Math.round(units * m.stake), score = game === 'hilo' || game === 'market'; m = null; BGM.play(null); const tune = units > 0 ? victory() : 0; later(tune || 700, () => BGM.play('home'));
-    const e = document.createElement('section'); e.className = 'sheet easy ' + (units > 0 ? 'won' : units < 0 ? 'lost' : 'even'); e.innerHTML = `<h1>${title}</h1>${score ? `<p class="delta num">${sign(d)}<small>点</small></p>` : ''}<div class="note2 ${score ? '' : 'big'}">${note}</div><div class="row"><button data-a="home">戻る</button><a class="btn" href="rules/${game}.html">ルール</a><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
+    const e = document.createElement('section'); e.className = 'sheet easy ' + (units > 0 ? 'won' : units < 0 ? 'lost' : 'even'); e.innerHTML = `<h1>${title}</h1>${score ? `<p class="delta num">${sign(d)}<small>点</small></p>` : ''}<div class="note2 ${score ? '' : 'big'}">${note}</div><div class="row">${waits() ? NEXT : `<button data-a="home">戻る</button><a class="btn" href="rules/${game}.html">ルール</a><button class="again" data-a="start" data-g="${game}">もう1回</button>`}</div>`;
     app.append(e); live.textContent = title; e.querySelector('.again').focus({ preventScroll: true }); if (units > 0) FX.buzz([30, 40, 60]); else if (units < 0) { S.lose(); FX.buzz(120); }
   }
   function finish(units, title, note) {
-    stop(); if (m.play) return playEnd(units, title, note); if (m.rated) Friend.leave(); const g = data[m.game], before = g.rate, game = m.game, own = paid();
+    stop(); data.played = true; if (m.play) { save(); return playEnd(units, title, note); } if (m.rated) Friend.leave(); const g = data[m.game], before = g.rate, game = m.game, own = paid();
     g.rate += Math.round(units * m.stake);
     if (units > 0) g.win++; if (units < 0) g.lose++; const news = Daily.record(data, game, units);
     const d = g.rate - before; Stats.track(data, game, d, Math.sign(units)); data.pending = null; save(); N.push(data); m = null; BGM.play(null); const tune = d > 0 ? victory() : 0; later(tune || 700, () => BGM.play('home')); // 勝利曲が終わってから、選択画面の曲へ
     const four = game === 'daifugo', won = own && d > 0 && !four, shown = won ? own + d : d; // 勝ち：自分の賭け＋相手の賭け。大富豪は順位で分けるので、どの順位でも実際の増減を出し、内訳を添える
     const e = document.createElement('section'); e.className = 'sheet ' + (d > 0 ? 'won' : d < 0 ? 'lost' : 'even');
     last = { name: GAMES[game][0], d, rate: g.rate, place: place(game) === '圏外' ? '' : place(game), run: d > 0 ? g.run : 0 };
-    e.innerHTML = `<h1>${title}${d > 0 && g.run > 1 ? `　${g.run}連勝` : ''}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : four ? `<p class="sub num">賭け ${own} → 受け取り ${own + d}</p>` : ''}<div class="note2">${note}</div>${news.map(x => `<p class="clear">お題クリア　${x}</p>`).join('')}<p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${picker(game)}<div class="row"><button data-a="home">戻る</button><button data-a="share">送る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`;
-    app.append(e); live.textContent = `${title}。レート${num(g.rate)}`; e.querySelector('.again').focus({ preventScroll: true });
+    e.innerHTML = `<h1>${title}${d > 0 && g.run > 1 ? `　${g.run}連勝` : ''}</h1><p class="delta num">±0</p>${won ? `<p class="sub num">相手 ${d} ＋ 自分 ${own}</p>` : four ? `<p class="sub num">賭け ${own} → 受け取り ${own + d}</p>` : ''}<div class="note2">${note}</div>${news.map(x => `<p class="clear">お題クリア　${x}</p>`).join('')}<p class="num">${num(won ? before - own : before)} → <b>${num(g.rate)}</b>${place(game) === '圏外' ? '' : `　${place(game)}`}</p>${waits() ? `<div class="row"><button data-a="share">送る</button>${NEXT}</div>` : `${picker(game)}<div class="row"><button data-a="home">戻る</button><button data-a="share">送る</button><button class="again" data-a="start" data-g="${game}">もう1回</button></div>`}${Login.offer(data, Object.keys(GAMES).reduce((a, k) => a + data[k].win + data[k].lose, 0))}`;
+    app.append(e); save(); live.textContent = `${title}。レート${num(g.rate)}`; e.querySelector('.again').focus({ preventScroll: true });
     const t0 = performance.now(), el = e.querySelector('.delta'), up = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 500); el.textContent = sign(shown * k); if (k === 1) { clearInterval(up); FX.pop(el, 1.2); } }, 30);
     if (d > 0) { FX.buzz([30, 40, 60]); } else if (d < 0) { S.lose(); FX.buzz(120); }
   }
@@ -489,7 +496,7 @@
     stop(); const R = Friend.room; if (!R) return frOut(); const typed = $('#frname'), name = typed ? typed.value : data.name, ready = Friend.people().filter(p => p.on).length > 1; m = { game: R.rule.g, friend: {}, lobby: true, ready }; app.className = 'play';
     const games = `<div class="tiles frt">${FRIEND.map(k => `<button class="tile ${k}" data-a="frpick" data-g="${k}" aria-haspopup="dialog">${ART[k]}<b>${GAMES[k][0]}</b><span>${Friend.seats(k)}人</span></button>`).join('')}</div>`, set = '<div class="group ruler"><button class="line set more" data-a="rules" aria-haspopup="dialog"><span>大富豪のルール</span><em></em></button></div>', who = `<ol class="seats group"></ol><div class="group"><label class="line me-name"><span>名前</span><input id="frname" maxlength="8" autocomplete="nickname" enterkeyhint="done" placeholder="名無し" value="${esc(name)}"></label></div>`, invite = `<button class="go${ready ? '' : ' lime'}" data-a="invite">招待URLを送る</button>`;
     app.innerHTML = `${frBar('')}<h2 class="lob">${!ready ? '友達を待っています' : R.mine ? 'ゲームを選ぶ' : 'ホストが選んでいます'}</h2><p class="wait cut" hidden></p>${ready ? games + (R.mine ? '' : set) + who + invite : invite + who + games}`; live.textContent = $('.lob').textContent;
-    const i = $('#frname'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { data.name = i.value.trim().slice(0, 8); save(); Friend.rename(data.name || '名無し'); }; if (name !== data.name) i.onchange(); frRoom(); frRule();
+    const i = $('#frname'); i.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) i.blur(); }; i.onchange = () => { rename(i.value); save(); Friend.rename(data.name || '名無し'); }; if (name !== data.name) i.onchange(); frRoom(); frRule();
   }
   function frPick(k) { // ホストがゲームを押すと、下から「始める」が出る。大富豪はここでルールも選べる
     Friend.setRule('g', k); const d = document.createElement('dialog'), need = Friend.seats(k), n = Friend.people().filter(p => p.on).length; d.className = `choose ${k}`; d.setAttribute('aria-label', GAMES[k][0]);
@@ -557,7 +564,7 @@
     if (!e) { m.waiting = true; return false; } F.n++; dfPut(e.c, e.p ? '出せない' : 'パス', e.x); return true;
   }
   function frEnd(pay, title, note) {
-    stop(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later((pay > 0 && victory()) || 700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
+    stop(); data.played = true; save(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later((pay > 0 && victory()) || 700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
     e.innerHTML = `<h1>${title}</h1><div class="note2 big">${note}</div><div class="row"><button data-a="lobby">${R && R.mine ? 'ゲームを選ぶ' : '部屋に戻る'}</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay < 0) S.lose(); if (R && !R.mine) later(9000, () => { if (Friend.room) frLobby(); }); // 友達は、少したつと部屋の画面へ自動で戻る
   }
   Friend.on((type, x) => {
@@ -787,7 +794,7 @@
     else if (a === 'frstart') { if (b.dataset.busy) return; b.dataset.busy = 1; Friend.start([0, 1, 2].map(() => P.names()[Math.floor(Math.random() * P.N)])).catch(() => { delete b.dataset.busy; }); }
     else if (a === 'leave') { if (Friend.room && Friend.room.mine && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = '部屋を終わる'; b.classList.add('sure'); return; } Friend.leave(); frOut(); }
     else if (a === 'invite') { const url = frLink(), done = () => { b.textContent = 'コピーしました'; setTimeout(() => { b.textContent = '招待URLを送る'; }, 1800); }; if (navigator.share && matchMedia('(pointer: coarse)').matches) navigator.share({ title: 'ドキバト', text: '一緒に遊ぼう', url }).catch(() => {}); else navigator.clipboard.writeText(url).then(done, () => prompt('このURLを送ってください', url)); }
-    else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
+    else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'login') Login.open(() => b.remove()); else if (a === 'stamps') frStamps(b);
     else if (a === 'pick') choose(b.dataset.g); else if (a === 'rank') ranking(b.dataset.g);
     else if (a === 'bet') { data[b.dataset.g].bet = +b.dataset.i; save(); const c = b.closest('.bets'); c.querySelectorAll('[data-a="bet"]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }
     else if (!m) return; else if (a === 'help') help();
@@ -805,7 +812,8 @@
       if (m.game === 'gomoku' && d) { e.preventDefault(); let x = m.sel < 0 ? 6 : m.sel % g.W, y = m.sel < 0 ? 6 : Math.floor(m.sel / g.W), first = m.sel < 0; do { if (!first) { x += d[0]; y += d[1]; } first = false; } while (x >= 0 && x < g.W && y >= 0 && y < g.H && m.b[y * g.W + x]); if (x >= 0 && x < g.W && y >= 0 && y < g.H) { boardSel(y * g.W + x); $('#put').focus(); } return; }
     }
     if (!m || e.repeat) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
+  N.onPull(quiet => { save(); if (!quiet && !m && !document.querySelector('dialog') && !$('.sheet')) at(); }, data); Login.check(signup);
   gate();
-  const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !(Friend.room && Friend.room.code === c[1])) { Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room(); if (!data.name && !data.asked) setTimeout(hello);
+  const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !(Friend.room && Friend.room.code === c[1])) { Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room(); if (!data.name) setTimeout(hello);
   const want = location.hash.slice(1); if (GAMES[want]) { history.replaceState(null, '', location.pathname + location.search); home(); choose(want); } // ルールのページの「遊ぶ」から来たとき
 })();
