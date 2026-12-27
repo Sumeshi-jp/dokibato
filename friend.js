@@ -20,27 +20,38 @@ const Friend = (function () {
   }
   async function join(code, name) { await connect(); s = { code, name }; await enter(); }
   async function enter() {
-    const me = s; Object.assign(s, { guests: {}, logs: {}, hand: null, game: null, rule: clean(null), moves: {}, hold: new Set(), off: [], say: false, skew: 0 });
+    const me = s; Object.assign(s, { guests: {}, logs: {}, hand: null, game: null, rule: clean(null), moves: {}, hold: new Set(), off: [], off1: {}, say: false, skew: 0 }); awake();
     const host = (await d.get(at('host'))).val(); if (s !== me) return; if (!host) { s = null; d.goOffline(db); throw new Error('none'); }
     s.host = host; s.mine = host === uid; const was = (await d.get(at('guests/' + uid))).val(); if (s !== me) return;
     await d.set(at('guests/' + uid), { name: s.name, at: was ? was.at : d.serverTimestamp(), on: true });
     const on = (p, f) => s.off.push(d.onValue(at(p), v => s === me && f(v.val())));
-    s.off.push(d.onValue(d.ref(db, '.info/connected'), v => { if (s !== me) return; s.online = v.val(); if (!s.online) return tell('room'); const g = at('guests/' + uid + '/on'); d.onDisconnect(g).set(false).then(() => s === me && d.set(g, true)).catch(() => {}); tell('room'); }));
+    s.off.push(d.onValue(d.ref(db, '.info/connected'), v => { if (s !== me) return; s.online = v.val(); if (!s.online) return tell('room'); if (s.mine) fresh(); const g = at('guests/' + uid + '/on'); d.onDisconnect(g).set(false).then(() => s === me && d.set(g, true)).catch(() => {}); tell('room'); }));
     on('host', v => { if (!v) { close(); tell('closed'); idle(); } });
     s.off.push(d.onChildAdded(at('log'), v => { if (s !== me) return; const e = read(v.val()); if (!e || me.hold.has(e.k + '/' + v.key)) return; (s.logs[e.k] = s.logs[e.k] || {})[v.key] = e; tell('log'); if (e.z) bye(me); }));
     s.off.push(d.onValue(d.ref(db, '.info/serverTimeOffset'), v => { me.skew = v.val() || 0; }));
     const said = v => { const x = v.val(), p = me.guests[v.key]; if (s === me && v.key !== uid && p && x && WORDS[x.i] && Math.abs(Date.now() + me.skew - x.at) < 8000) tell('say', { name: p.name, i: x.i, u: v.key }); }; // 入る前の古いスタンプは出さない
     s.off.push(d.onChildAdded(at('say'), said, () => {}), d.onChildChanged(at('say'), said, () => {})); d.get(at('say')).then(() => { if (s === me) { me.say = true; tell('room'); } }).catch(() => {}); // 決まりがまだ反映されていない間は、ボタンを出さない
     on('hand/' + uid, v => { s.hand = read(v); ready(); tell('log'); });
-    on('guests', v => { s.guests = v || {}; tell('room'); if (T) watch(); });
+    on('guests', v => { s.guests = v || {}; for (const [u, p] of Object.entries(s.guests)) if (p.on) delete me.off1[u]; else me.off1[u] = me.off1[u] || Date.now(); const mine = s.guests[uid]; if (mine && !mine.on && s.online) d.set(at('guests/' + uid + '/on'), true).catch(() => {}); /* 前のつなぎの後始末が遅れて届くと、いるのに「いない」になる。自分で戻す */ tell('room'); if (T) watch(); });
     on('rule', v => { s.rule = clean(read(v)); tell('rule'); });
     on('game', v => { s.game = unfold(read(v)); ready(); if (s && s.game && s.game.bank) tell('room'); });
     if (s.mine) { on('move', v => { s.moves = v || {}; s.heard = true; if (T) watch(); }); await resume(); }
   }
+  // スマホが自動で眠ると通信が切れ、部屋の主なら全員が止まる。部屋にいる間は画面を眠らせない。使えないブラウザでは何もしない
+  let lock = null, hid = 0, nap = 0; const loose = () => s && !Match.busy && !(s.game && s.game.st); // レート戦の部屋は、切れたときの決まりが別なので触らない
+  function awake() { if (!s || lock || typeof document === 'undefined' || document.hidden || !navigator.wakeLock) return; lock = navigator.wakeLock.request('screen').then(l => { l.addEventListener('release', () => { lock = null; }); if (!s) l.release(); else lock = l; }).catch(() => { lock = null; }); }
+  const sleepy = () => { if (lock && lock.release) lock.release().catch(() => {}); };
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('pointerup', awake);
+    document.addEventListener('visibilitychange', () => { clearTimeout(nap); if (document.hidden) { hid = Date.now(); if (loose() && !s.mine && matchMedia('(pointer: coarse)').matches) nap = setTimeout(() => { if (document.hidden && loose()) d.goOffline(db); }, 3000); return; } awake(); if (loose() && hid && Date.now() - hid > 3000) { d.goOffline(db); d.goOnline(db); } hid = 0; }); // 戻ったときは、切れているのに気づかないつなぎを待たず、すぐつなぎ直す
+  }
+  if (typeof addEventListener === 'function') addEventListener('pagehide', () => { if (loose()) d.goOffline(db); }); // ページを閉じた人が、いつまでも部屋に残らないように
+  if (typeof addEventListener === 'function') addEventListener('pageshow', e => { if (e.persisted && loose()) d.goOnline(db); });
+  function fresh() { const me = s; me.heard = false; d.get(at('move')).then(v => { if (s !== me) return; me.moves = v.val() || {}; me.heard = true; if (T) watch(); }).catch(() => { if (s === me) setTimeout(() => s === me && !me.heard && s.online !== false && fresh(), 1500); }); } // 部屋の主が戻ったとき、留守の間に届いた票を読んでから先へ進む
   const unfold = x => { if (x && Array.isArray(x.sq)) x.seats = x.sq.map(([u, name]) => ({ u, name })); return x; }; // 大人数のゲームは、文字数の決まりに収まるよう席を短い形で送る
   function ready() { const g = s.game; if (!g || s.shown === g.k) return; const seat = g.seats.findIndex(p => p.u === uid); if (seat >= 0 && (!s.hand || s.hand.k !== g.k)) return; s.shown = g.k; tell('game', { ...g, g: Object.hasOwn(G, g.g) ? g.g : 'daifugo', rule: clean(g.rule), me: seat, hand: seat >= 0 ? s.hand.h : null, got: seat >= 0 && s.hand.s || null }); }
   let past = null; // 部屋が閉じても、最後まで届いていた試合は結果まで見られるように残す
-  function close() { if (!s) return; past = { logs: s.logs, hand: s.hand }; s.off.forEach(f => f()); s = null; if (T) clearTimeout(T.timer); T = null; }
+  function close() { if (!s) return; past = { logs: s.logs, hand: s.hand }; s.off.forEach(f => f()); s = null; sleepy(); if (T) clearTimeout(T.timer); T = null; }
   async function leave() { // 部屋を作った人が抜けると、部屋ごと終わる
     if (!s) return; const p = s.mine ? at() : at('guests/' + uid), g = s.mine ? null : at('guests/' + uid + '/on'); if (s.mine) localStorage.removeItem(OLD); close();
     try { if (g) await d.onDisconnect(g).cancel(); await d.remove(p); } catch { /* 切れていれば何もしない */ } idle();
@@ -141,14 +152,14 @@ const Friend = (function () {
   // ---- 大人数のゲーム。順番はなく、全員がいつでも送れる。届いたものを見て、起きたことを1つずつ記録に足す ----
   const now = () => Date.now() + (s ? s.skew : 0), USED = 'rate-battle-used'; // now＝サーバーの時刻。残り時間を全員でそろえる
   async function startParty(name) {
-    const P = Party[name], here = people().filter(p => p.on).slice(0, P.max); if (here.length < P.min) return; let used = {}; try { used = read(localStorage.getItem(USED)) || {}; } catch { /* 読めなければ気にしない */ }
+    const P = Party[name], here = people().filter(p => p.on || Date.now() - (s.off1[p.u] || 0) < 3000).slice(0, P.max); if (here.filter(p => p.on).length < P.min) return; /* 始まる瞬間だけ切れていた人も席に入れる。長く待つと、抜けた人まで席に入る */ let used = {}; try { used = read(localStorage.getItem(USED)) || {}; } catch { /* 読めなければ気にしない */ }
     const skip = (Array.isArray(used[name]) ? used[name] : []).slice(-Math.floor(P.count * .7)), { id, d: secret, hands } = P.deal(rnd, here.length, skip), k = (s.game ? s.game.k : 0) + 1, e = name === 'wolf' ? now() + 3000 + Party.TALK[s.rule.t] * 60000 : 0, g = P.load(here.length, e), hand = {}; here.forEach((p, i) => { hand[p.u] = JSON.stringify({ k, h: hands[i] }); });
     try { localStorage.setItem(USED, JSON.stringify({ ...used, [name]: [...skip, id] })); } catch { /* 保存できなくても遊べる */ }
     if (T) clearTimeout(T.timer); s.moves = {}; T = { party: true, name, g, k, n: 0, seats: here.map(p => ({ u: p.u, name: p.name })), deal: secret, gone: {} };
     await d.update(at(), { log: null, move: null, hand, deal: JSON.stringify({ k, d: secret }), game: JSON.stringify({ k, g: name, sq: here.map(p => [p.u, p.name]), e, bank: s.game && s.game.bank || {} }) }); if (s) drive();
   }
   function drive() { // 時間切れと、切れた人が戻らないことを見るため、1秒ごとにも確かめる
-    const t = T; if (!t || !s) return; clearTimeout(t.timer); if (t.g.over) return; const P = Party[t.name], u = i => t.seats[i].u;
+    const t = T; if (!t || !s) return; clearTimeout(t.timer); if (t.g.over) return; const gap = Date.now() - (t.beat || Date.now()); t.beat = Date.now(); if (gap > 5000 && s.heard) { fresh(); t.timer = setTimeout(() => T === t && drive(), 1000); return; } const P = Party[t.name], u = i => t.seats[i].u;
     const io = { host: t.seats.findIndex(p => p.u === uid), now: now(), move: i => { const v = read(s.moves[u(i)]); return v && v.k === t.k && v.c && typeof v.c === 'object' ? v.c : null; }, here: i => { const p = s.guests[u(i)]; if (p && p.on) { delete t.gone[i]; return true; } t.gone[i] = t.gone[i] || Date.now(); return !!p && Date.now() - t.gone[i] < AWAY; } };
     for (let e; s.heard && s.online !== false && (e = P.next(t.g, t.deal, io));) { P.apply(t.g, e); d.update(at(), { ['log/' + t.n++]: JSON.stringify({ k: t.k, ...e }) }).catch(() => {}); if (T !== t || !s) return; }
     if (!t.g.over) t.timer = setTimeout(() => T === t && drive(), 1000);
@@ -191,7 +202,7 @@ const Friend = (function () {
     seats: g => G[g].seats, min: g => G[g].min || 2, now, given: (k, n) => { const x = s || past; return x && x.hand && x.hand.k === k && x.hand.a ? x.hand.a[n] : undefined; }, hand: k => { const x = s || past; return x && x.hand && x.hand.k === k ? x.hand.h : []; },
     log: (k, n) => { const x = s || past; return x && x.logs[k] ? x.logs[k][n] : null; }, ended: k => { const x = s || past; return !!x && Object.values(x.logs[k] || {}).some(e => e.z); }, move: (k, n, c) => { if (s) d.set(at('move/' + uid), JSON.stringify({ k, n, c })).catch(() => {}); },
     setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(pack(s.rule)); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },
-    party: c => { if (s && s.game) d.set(at('move/' + uid), JSON.stringify({ k: s.game.k, c })).catch(() => {}); }, // 大人数のゲームで、自分の今の状態をまるごと送る
+    party: c => s && s.game ? d.set(at('move/' + uid), JSON.stringify({ k: s.game.k, c })) : Promise.resolve(), // 大人数のゲームで、自分の今の状態をまるごと送る
     rename: name => { if (s) { s.name = name; d.set(at('guests/' + uid + '/name'), name).catch(() => {}); } },
     get hosting() { const g = s && s.mine && s.game; return !!g && !!g.st && others() && !Object.values(s.logs[g.k] || {}).some(e => e.z); }, // レート戦の進行役で、まだ終わっておらず、ほかの人もいる
     get room() { return s && { code: s.code, mine: s.mine, uid, host: s.host, guests: s.guests, online: s.online, say: s.say, rule: s.rule, game: s.game }; }

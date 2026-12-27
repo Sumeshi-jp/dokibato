@@ -1,7 +1,8 @@
-// BGM。曲はCC0（出典は music/CREDITS.txt）、勝利曲と、大人数のゲームの2曲は自作。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
+// BGM。曲はCC0（出典は music/CREDITS.txt）、勝利曲だけ自作。1曲を全部読み込んでから、メモリの上でくり返すので、通信が遅れても途切れない
 (function (root) {
   'use strict';
-  const LEN = { home: 44.651179, poker: 55.639841, blackjack: 11.294127, hilo: 44.444467, daifugo: 121.52644, bomb: 81.89576, market: 177.598299, gravity: 92.844331, gomoku: 236.19229, secret: 38.4, wolf: 34.285714 }; // くり返す長さ（秒）。曲を替えたら必ず直す
+  const LEN = { home: 44.651179, poker: 55.639841, blackjack: 11.294127, hilo: 44.444467, daifugo: 121.52644, bomb: 81.89576, market: 177.598299, gravity: 92.844331, gomoku: 236.19229 }; // くり返す長さ（秒）。曲を替えたら必ず直す
+  const SAME = { secret: 'gomoku', wolf: 'market' }; let quiet = 1; // 話して遊ぶゲームは、ほかのゲームの曲を小さめに流す
   const VOL = [.4, .45, .5], HEAD = .5; // ピンチのとき（1・2）は少し大きくする。ファイルの頭0.5秒は、つなぎ目用の余り
   let on = true, name = null, hot = 0, cur = null, ready = false, err = null; const songs = {}, slow = {};
   const wanted = () => on && !document.hidden && name ? name : null;
@@ -16,7 +17,7 @@
     for (const k in songs) if (k !== 'home' && k !== 'win' && k !== want && songs[k].buf) delete songs[k]; // メモリをためない
     const p = load(c, want); if (!p.buf) { p.then(b => { if (b && wanted() === want) sync(); }); return; }
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.buf; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + LEN[want]; g.gain.value = 0; s.connect(g); g.connect(FX.out()); s.start(0, HEAD); cur = { n: want, c, s, g, t: c.currentTime }; s.onended = () => { if (cur && cur.s === s) { cur = null; sync(); } }; // 止めていないのに曲が終わったら、流し直す
-    fade(VOL[hot], .5);
+    fade(VOL[hot] * quiet, .5);
   }
   const fade = (v, sec) => { const c = FX.audio(); cur.g.gain.cancelScheduledValues(c.currentTime); cur.g.gain.setTargetAtTime(v, c.currentTime, sec / 3); };
   function stop(c) { fade(0, .25); cur.s.stop(c.currentTime + .4); cur = null; }
@@ -39,8 +40,8 @@
     if (ready && wanted() && !live()) sync();
   }, 1500); // 読み込みに失敗した曲や、中断された音をもう一度試す
   root.BGM = { jingle,
-    play(n) { if (n === name) return; name = n; if (n && n !== 'home') hush(); hot = 0; if (on) open(); sync(); }, on(v) { on = v; if (v && name) open(); sync(); },
-    heat(h) { if (h === hot) return; hot = h; if (cur && cur.n === name) fade(VOL[h], 1.5); },
+    play(x) { const n = SAME[x] || x; if (n === name) return; quiet = SAME[x] ? .7 : 1; name = n; if (n && n !== 'home') hush(); hot = 0; if (on) open(); sync(); }, on(v) { on = v; if (v && name) open(); sync(); },
+    heat(h) { if (h === hot) return; hot = h; if (cur && cur.n === name) fade(VOL[h] * quiet, 1.5); },
     state: () => ({ on, name, now: cur && cur.n, hot, playing: live(), at: cur ? FX.audio().currentTime - cur.t : 0, vol: cur ? cur.g.gain.value : 0, err })
   };
 })(window);

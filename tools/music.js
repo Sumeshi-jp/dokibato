@@ -103,22 +103,6 @@ const SONGS = {
     hook(p, 'koto', 0, S, M, .34, { pan: .15 }); hook(p, 'koto', 8, S, M, .34, { pan: .15 }); hook(p, 'reed', 8, S, M.map((x, i) => i % 2 ? '' : x), .1, { pan: -.2 });
     for (const m of [3, 7, 11, 15]) 'D5 A4 G4 D4'.split(' ').forEach((n, i) => p('koto', m * 4 + 3 + i * .25, n, .5, .12, { pan: .4 })); // 小節の終わりに、さらっと流す
   }),
-  // 数字ならべ：のんびり明るい。話のじゃまをしないよう、旋律は短く、間を多めに空ける。木琴が下から上へ並ぶ＝小さい順
-  secret: () => song({ bpm: 100, bars: 16, swing: .2, room: .24, lp: 5600 }, p => {
-    const C = [['G3 B3 D4', 'G1', 'D2'], ['G3 C4 E4', 'C2', 'G1'], ['F#3 A3 D4', 'D2', 'A1'], ['G3 B3 D4', 'G1', 'D2'], ['G3 B3 E4', 'E2', 'B1'], ['G3 C4 E4', 'C2', 'G1'], ['F#3 A3 D4', 'D2', 'A1'], ['G3 B3 D4', 'G1', 'D2']];
-    for (let m = 0; m < 16; m++) { const [c, r, f] = C[m % 8], b = m * 4, late = m > 7; p('bass', b, r, 1.2, .44, { send: .15 }); p('bass', b + 2, f, .9, .36, { send: .15 }); for (const x of late ? [1, 2.5, 3] : [1, 3]) chord(p, 'guitar', b + x, c, .35, .13, { pan: -.35 });
-      p('kick', b, 0, 1, .34, { loose: 0 }); p('kick', b + 2, 0, 1, .22); for (const x of [1, 3]) p('brush', b + x, 0, 1, .22); if (late) for (let x = 0; x < 8; x++) p('hat', b + x / 2, 0, 1, x % 2 ? .1 : .16, { pan: .3 }); if (m % 4 === 3) for (let x = 0; x < 4; x++) p('plop', b + 2 + x / 2, 67 + x * 4, 1, .14, { pan: x * .25 - .35 }); }
-    const S = [.5, .5, .5, 1, -1.5], M = ['G4 B4 D5 G5', 'G4 C5 E5 G5', 'A4 D5 F#5 A5', 'G4 B4 D5 B4', 'G4 B4 E5 G5', 'G4 C5 E5 C5', 'F#4 A4 D5 F#5', 'G4 B4 D5 G5'];
-    hook(p, 'mallet', 0, S, M.map((x, i) => i % 4 === 3 ? '' : x), .26, { pan: .15 }); hook(p, 'mallet', 8, S, M.map((x, i) => i % 4 === 3 ? '' : x), .26, { pan: .15 }); hook(p, 'epiano', 8, [-2.5, .5, .5, .5], M.map((x, i) => i % 2 ? x.split(' ').slice(0, 3).join(' ') : ''), .13, { pan: -.25 });
-  }),
-  // ことば人狼：忍び足。短調の低い弦が抜き足で歩き、時計が小さく刻む。後半は笛が探りを入れる
-  wolf: () => song({ bpm: 112, bars: 16, swing: .3, room: .28, lp: 5200 }, p => {
-    const C = [['C4 Eb4 G4', 'C2 Eb2 G2 Eb2'], ['C4 Eb4 G4', 'C2 G1 Bb1 B1'], ['C4 F4 Ab4', 'F1 Ab1 C2 Ab1'], ['C4 Eb4 G4', 'C2 Eb2 G2 Eb2'], ['C4 Eb4 Ab4', 'Ab1 C2 Eb2 C2'], ['C4 F4 Ab4', 'F1 Ab1 C2 D2'], ['B3 D4 G4', 'G1 B1 D2 B1'], ['C4 Eb4 G4', 'C2 G1 C2 G1']];
-    for (let m = 0; m < 16; m++) { const [c, w] = C[m % 8], b = m * 4, late = m > 7; w.split(' ').forEach((n, i) => { p('bass', b + i, n, .5, .42, { send: .2 }); p('mute', b + i, midi(n) + 12, .2, .2, { pan: -.2 }); }); for (const x of [1.5, 3.5]) c.split(' ').forEach(n => p('mute', b + x, n, .2, .15, { pan: .35 }));
-      for (const x of [1, 3]) p('brush', b + x, 0, 1, .16); p('kick', b, 0, 1, .26, { loose: 0 }); for (let x = 0; x < 4; x++) p('clock', b + x, x % 2 ? 79 : 84, 1, .09, { pan: x % 2 ? .45 : -.45, loose: 0 }); if (late && !(m % 2)) chord(p, 'pad', b, c, 7, .045); if (m % 4 === 3) { p('wood', b + 3, 'G5', 1, .16, { pan: .4 }); p('wood', b + 3.5, 'C5', 1, .13, { pan: .4 }); } }
-    const S = [.5, .5, .5, .5, -2], M = ['G4 Ab4 G4 Eb4', '', 'Ab4 C5 Ab4 F4', '', 'Ab4 C5 Eb5 C5', '', 'G4 B4 D5 B4', ''];
-    hook(p, 'epiano', 0, S, M, .18, { pan: .2 }); hook(p, 'epiano', 8, S, M, .16, { pan: .2 }); hook(p, 'reed', 8, [-2, .5, .5, 1], ['', 'Eb5 D5 C5', '', 'G4 Ab4 G4', '', 'C5 Ab4 F4', '', 'G4 Eb4 C4'], .13, { pan: -.25 });
-  }),
   // グラビティ：明るくはずむ。決めフレーズは必ず上から下へ転がり、最後に「ポトッ」と落ちる
   gravity: () => song({ bpm: 108, bars: 16, swing: .12, room: .2, lp: 6800 }, p => {
     const C = [['F3 A3 C4', 'F2', 'C2'], ['F3 Bb3 D4', 'Bb1', 'F2'], ['G3 Bb3 D4', 'G1', 'D2'], ['E3 G3 C4', 'C2', 'G1'], ['F3 A3 D4', 'D2', 'A1'], ['F3 Bb3 D4', 'Bb1', 'F2'], ['E3 G3 C4', 'C2', 'G1'], ['F3 A3 C4', 'F2', 'C2']];
