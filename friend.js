@@ -24,8 +24,8 @@ const Friend = (function () {
     await d.set(at('guests/' + uid), { name: s.name, at: was ? was.at : d.serverTimestamp(), on: true });
     const on = (p, f) => s.off.push(d.onValue(at(p), v => s === me && f(v.val())));
     s.off.push(d.onValue(d.ref(db, '.info/connected'), v => { if (s !== me) return; s.online = v.val(); if (!s.online) return tell('room'); const g = at('guests/' + uid + '/on'); d.onDisconnect(g).set(false).then(() => s === me && d.set(g, true)).catch(() => {}); tell('room'); }));
-    on('host', v => { if (!v) { close(); tell('closed'); } });
-    s.off.push(d.onChildAdded(at('log'), v => { if (s !== me) return; const e = read(v.val()); if (!e || me.hold.has(e.k + '/' + v.key)) return; (s.logs[e.k] = s.logs[e.k] || {})[v.key] = e; tell('log'); }));
+    on('host', v => { if (!v) { close(); tell('closed'); idle(); } });
+    s.off.push(d.onChildAdded(at('log'), v => { if (s !== me) return; const e = read(v.val()); if (!e || me.hold.has(e.k + '/' + v.key)) return; (s.logs[e.k] = s.logs[e.k] || {})[v.key] = e; tell('log'); if (e.z) bye(me); }));
     s.off.push(d.onValue(d.ref(db, '.info/serverTimeOffset'), v => { me.skew = v.val() || 0; }));
     const said = v => { const x = v.val(), p = me.guests[v.key]; if (s === me && v.key !== uid && p && x && WORDS[x.i] && Math.abs(Date.now() + me.skew - x.at) < 8000) tell('say', { name: p.name, i: x.i, u: v.key }); }; // 入る前の古いスタンプは出さない
     s.off.push(d.onChildAdded(at('say'), said, () => {}), d.onChildChanged(at('say'), said, () => {})); d.get(at('say')).then(() => { if (s === me) { me.say = true; tell('room'); } }).catch(() => {}); // 決まりがまだ反映されていない間は、ボタンを出さない
@@ -40,12 +40,16 @@ const Friend = (function () {
   function close() { if (!s) return; past = { logs: s.logs, hand: s.hand }; s.off.forEach(f => f()); s = null; if (T) clearTimeout(T.timer); T = null; }
   async function leave() { // 部屋を作った人が抜けると、部屋ごと終わる
     if (!s) return; const p = s.mine ? at() : at('guests/' + uid), g = s.mine ? null : at('guests/' + uid + '/on'); if (s.mine) localStorage.removeItem(OLD); close();
-    try { if (g) await d.onDisconnect(g).cancel(); await d.remove(p); } catch { /* 切れていれば何もしない */ } if (!s && !Match.busy) d.goOffline(db);
+    try { if (g) await d.onDisconnect(g).cancel(); await d.remove(p); } catch { /* 切れていれば何もしない */ } idle();
   }
+  const idle = () => { if (!s && !Match.busy) d.goOffline(db); }; // どの部屋も使っていなければ、つなぐのをやめる
+  const others = () => people().some(p => p.on && p.u !== uid);
+  function bye(me) { if (me.stay) setTimeout(() => { if (s === me) leave(); }, 3000); } // 最後の手がみんなに届くのを待ってから片づける
+  function stay(k) { if (!s) return; s.stay = true; if (Object.values(s.logs[k] || {}).some(e => e.z)) bye(s); } // 自分の結果が出たあとも、試合が終わるまで部屋に残る
   const people = () => Object.entries(s.guests).map(([u, p]) => ({ u, ...p })).sort((a, b) => (b.u === s.host) - (a.u === s.host) || a.at - b.at);
 
   // ---- 引き継ぎコード。メールもログインも使わない。24時間以内に1回だけ使える ----
-  const CKEY = 'rate-battle-carry', carry = c => d.ref(db, 'carry/' + c), idle = () => { if (!s && !Match.busy) d.goOffline(db); };
+  const CKEY = 'rate-battle-carry', carry = c => d.ref(db, 'carry/' + c);
   async function carryOut(v) { // 記録を預けて、12文字のコードを返す
     await connect(); const last = localStorage.getItem(CKEY), c = newCode() + newCode();
     try { if (last) await d.remove(carry(last)).catch(() => {}); await d.set(carry(c), { v: JSON.stringify(v), at: d.serverTimestamp() }); localStorage.setItem(CKEY, c); return c; } finally { idle(); }
@@ -145,17 +149,18 @@ const Friend = (function () {
       for (const i of o.priv) if (t.seats[i].u) { const l = Object.entries(t.a).filter(([, v]) => v.p.includes(i)).map(([n, v]) => [n, v.c]); let j; do j = JSON.stringify({ k: t.k, h: t.first[i], a: Object.fromEntries(l) }); while (j.length > 290 && l.shift()); up['hand/' + t.seats[i].u] = j; }
     }
     const me = s, n = t.n, key = t.k + '/' + n; if (t.rated) me.hold.add(key); const sent = d.update(at(), up); // レート戦では、サーバーに届いてから自分の画面に出す。通信を切った進行役だけが先に進んで勝つのを防ぐ
-    if (t.rated) sent.then(() => { me.hold.delete(key); (me.logs[t.k] = me.logs[t.k] || {})[n] = read(up['log/' + n]); if (s === me) tell('log'); }).catch(() => {}); else sent.catch(() => {});
+    if (t.rated) sent.then(() => { me.hold.delete(key); (me.logs[t.k] = me.logs[t.k] || {})[n] = read(up['log/' + n]); if (s === me) tell('log'); if (e.z) bye(me); }).catch(() => {}); else sent.catch(() => {});
     t.n++; t.after = o.after; step(); // 画面の動きが終わるのを待ってから次へ
   }
 
   return {
     WORDS, say: i => { if (!s || !s.say || Date.now() - (s.last || 0) < 1200) return; s.last = Date.now(); const me = s; d.set(at('say/' + uid), { i, at: d.serverTimestamp() }).then(() => { if (s === me) tell('say', { name: me.name, i, me: true }); }, () => { me.say = false; if (s === me) tell('room'); }); },
-    carryOut, carryIn, carryDone, make, join, leave, start, people, uid: () => uid, on: f => { tell = f; },
+    carryOut, carryIn, carryDone, make, join, leave, stay, start, people, uid: () => uid, on: f => { tell = f; },
     seats: g => G[g].seats, given: (k, n) => { const x = s || past; return x && x.hand && x.hand.k === k && x.hand.a ? x.hand.a[n] : undefined; }, hand: k => { const x = s || past; return x && x.hand && x.hand.k === k ? x.hand.h : []; },
     log: (k, n) => { const x = s || past; return x && x.logs[k] ? x.logs[k][n] : null; }, ended: k => { const x = s || past; return !!x && Object.values(x.logs[k] || {}).some(e => e.z); }, move: (k, n, c) => { if (s) d.set(at('move/' + uid), JSON.stringify({ k, n, c })).catch(() => {}); },
     setRule: (k, v) => { if (!s || !s.mine) return; s.rule = clean({ ...s.rule, [k]: v }); const j = JSON.stringify(pack(s.rule)); localStorage.setItem(RKEY, j); d.set(at('rule'), j).catch(() => {}); tell('rule'); },
     rename: name => { if (s) { s.name = name; d.set(at('guests/' + uid + '/name'), name).catch(() => {}); } },
+    get hosting() { const g = s && s.mine && s.game; return !!g && !!g.st && others() && !Object.values(s.logs[g.k] || {}).some(e => e.z); }, // レート戦の進行役で、まだ終わっておらず、ほかの人もいる
     get room() { return s && { code: s.code, mine: s.mine, uid, host: s.host, guests: s.guests, online: s.online, say: s.say, rule: s.rule, game: s.game }; }
   };
 })();

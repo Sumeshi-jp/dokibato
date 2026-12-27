@@ -140,6 +140,7 @@
   const signup = () => { if (!waits() || m || !data.name || document.querySelector('dialog[open]') || !$('.tiles, .lounge') || $('.sheet')) return; Login.open(() => at(), true); };
   const waits = () => Login.need() && (data.played || Object.keys(GAMES).some(k => data[k].win + data[k].lose));
   function home() { // 一人で遊ぶゲームを選ぶ画面
+    release();
     if (play) return lounge(); at = home;
     stop(); m = null; app.className = 'home'; BGM.play('home'); FX.kit('home');
     app.innerHTML = `${topBar('solo')}${data.notice ? `<p class="down">${data.notice}</p>` : ''}
@@ -212,6 +213,7 @@
   const mine = k => k === 'total' ? Object.keys(GAMES).reduce((a, x) => ({ rate: a.rate + data[x].rate, win: a.win + data[x].win, lose: a.lose + data[x].lose }), { rate: 0, win: 0, lose: 0 }) : data[k];
   const place = k => { const n = P.rank(k, mine(k).rate) + N.above(k); return n <= TOP ? `${num(n)}位` : '圏外'; };
   function start(game) {
+    release();
     if (waits()) return home();
     scrollTo(0, 0);
     stop(); r = E.rng((Date.now() ^ Math.random() * 1e9) >>> 0);
@@ -235,7 +237,7 @@
     app.append(e); live.textContent = title; e.querySelector('.again').focus({ preventScroll: true }); if (units > 0) FX.buzz([30, 40, 60]); else if (units < 0) { S.lose(); FX.buzz(120); }
   }
   function finish(units, title, note) {
-    stop(); data.played = true; if (m.play) { save(); return playEnd(units, title, note); } if (m.rated) Friend.leave(); const g = data[m.game], before = g.rate, game = m.game, own = paid();
+    stop(); data.played = true; if (m.play) { save(); return playEnd(units, title, note); } if (m.rated) { if (m.fixed) Friend.stay(m.friend.k); else Friend.leave(); } const g = data[m.game], before = g.rate, game = m.game, own = paid();
     g.rate += Math.round(units * m.stake);
     if (units > 0) g.win++; if (units < 0) g.lose++; const news = Daily.record(data, game, units);
     const d = g.rate - before; Stats.track(data, game, d, Math.sign(units)); data.pending = null; save(); N.push(data); m = null; BGM.play(null); const tune = d > 0 ? victory() : 0; later(tune || 700, () => BGM.play('home')); // 勝利曲が終わってから、選択画面の曲へ
@@ -469,7 +471,7 @@
     if (!m.friend) return dfPut(cards); m.mine = false; acts(''); Friend.move(m.friend.k, m.friend.n, cards);
   }
   function dfPut(cards, word = 'パス', x) {
-    const g = m.g, s = g.turn, who = dfAt[s], w = g.wait, pile = g.cards; m.mine = false; m.sel = []; m.got = null; acts(''); $('.df').classList.remove('asking'); if (!s) FX.buzz(30);
+    const g = m.g, s = g.turn, who = dfAt[s], w = g.wait, pile = g.cards; m.mine = false; m.sel = []; m.got = null; if (!m.watch) acts(''); $('.df').classList.remove('asking'); if (!s) FX.buzz(30);
     const e = D.apply(g, cards, x), wait = D.pause(e, cards), play = cards && (!w || w.t === 'stop');
     if (play) { S.flip(); did(who, ''); m.trail = [...(m.trail || []), cards]; dfLook(cards); $('.pile').classList.toggle('mine', !s); for (const c of $('.pile').children) FX.anim(c, [{ transform: `translateY(${s ? -90 : 90}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' }); }
     else if (!w) { did(who, word); S.say(); }
@@ -480,13 +482,22 @@
     if (!s || m.got || e.lost || e.rev || e.back) dfHand();
     if (e.words.length) FX.burst(e.words.slice(0, 2).join(' '), e.rev ? 'rev' : e.foul >= 0 ? 'down' : undefined); if (e.words.length && !late()) e.words.slice(0, 2).forEach((k, i) => later(i * 160, () => FX.role(k, $('.felt'))));
     if (e.fall >= 0) { did(dfAt[e.fall], '都落ち'); if (!e.fall) dfHand(); later(wait - 850, () => FX.burst('都落ち', 'down')); }
-    for (const i of e.outs) { did(dfAt[i], e.foul === i ? '反則上がり' : `${g.out.indexOf(i) + 1}位`); if (i && e.foul !== i) { FX.pop($(`.seat.${dfAt[i]}`), 1.08); S.close(); } } if (e.outs.includes(0) && !m.friend) return later(wait, dfEnd); if (g.over) return later(wait + 400, dfEnd);
+    for (const i of e.outs) { did(dfAt[i], e.foul === i ? '反則上がり' : `${g.out.indexOf(i) + 1}位`); if (i && e.foul !== i) { FX.pop($(`.seat.${dfAt[i]}`), 1.08); S.close(); } } if (e.outs.includes(0) && (!m.friend || m.rated)) return later(wait, dfEnd); if (g.over) return later(wait + 400, dfEnd);
     if (e.clear) return later(wait + 350, () => { dfLook(); dfHand(); app.querySelectorAll('.did').forEach(x => { const i = dfAt.indexOf([...x.closest('.seat').classList].find(c => dfAt.includes(c))); if (!g.out.includes(i) && !g.low.includes(i)) x.textContent = ''; }); later(250, dfTurn); });
     later(wait, dfTurn);
   }
-  function dfEnd() { // 自分の順位が決まったら、残りの人の順位は裏で進めて決める
-    const g = m.g; bjMark(''); while (!g.over) D.apply(g, D.choose(r, g, g.turn ? m.foes[g.turn - 1].sk : 1)); const p = g.out.indexOf(0), names = [myName(), ...m.foes.map(x => x.name)];
-    did('me', `${p + 1}位`); S.say(); later(700, () => { const ms = FX.goal(p, D.NAMES[p]); later(ms - 60, () => (m.friend && !m.rated ? frEnd : finish)(D.PAY[p], D.NAMES[p], g.out.map((s, i) => `<div class="cmp trio ${s ? '' : 'win'}"><span>${names[s]}</span><b>${D.NAMES[i]}</b></div>`).join(''))); });
+  function dfEnd() { // 自分の順位が決まったら結果を出す。ほかの人の順位は出さず、勝負が残っていれば「続きを見る」を付ける。友達の部屋だけは、最後まで見てから全員の順位を出す
+    if (m.watch) return bjMark(''), m.g.out.forEach((s, i) => did(dfAt[s], `${i + 1}位`)), S.say(); const g = m.g, room = m.friend && !m.rated, low = g.low.indexOf(0), p = g.out.includes(0) ? g.out.indexOf(0) : 3 - low, names = [myName(), ...m.foes.map(x => x.name)]; bjMark(''); seen = m; if (m.rated) { m.fixed = true; m.waiting = false; } // 反則上がりの人は下から決まる
+    const note = room ? g.out.map((s, i) => `<div class="cmp trio ${s ? '' : 'win'}"><span>${names[s]}</span><b>${D.NAMES[i]}</b></div>`).join('') : g.over ? '' : '<button data-a="watch">続きを見る</button>';
+    did('me', `${p + 1}位`); S.say(); later(700, () => { const ms = FX.goal(p, D.NAMES[p]); later(ms - 60, () => { (room ? frEnd : finish)(D.PAY[p], D.NAMES[p], note); if (!room) dfHold(); }); });
+  }
+  let seen = null; // 結果を出したあとも、続きを見られる試合
+  function dfWatch() { // 残りの人の勝負を見る。レートはもう決まっている。写しを使うので、出入りしても前の進行と重ならない
+    const e = $('.sheet'); if (!e || !seen) return; if (seen.friend && !Friend.room && !Friend.ended(seen.friend.k)) { e.querySelector('.note2').innerHTML = '<p>部屋が切れたので、続きは見られません</p>'; return; } e.style.display = 'none'; m = seen = { ...seen, watch: true, mine: false, sel: [] }; BGM.play('daifugo');
+    $('.bar').innerHTML = '<span class="sub">観戦中</span><button class="text" data-a="help">ルール</button>'; acts('<button class="lime" data-a="unwatch">結果に戻る</button>'); $('#acts button').focus({ preventScroll: true }); live.textContent = '続きを見ています'; dfLook(); dfHand(); later(500, dfTurn); if (m.rated && Friend.room) guard(Friend.room.host);
+  }
+  function dfBack() { // 結果に戻る。勝負が終わっていたら「続きを見る」は消す
+    const e = $('.sheet'); if (!e || !m || !m.watch) return; if (m.g.over || m.cut) e.querySelector('.note2').innerHTML = ''; if (m.cut) Friend.leave(); m = null; BGM.play('home'); e.style.display = ''; e.querySelector('.again').focus({ preventScroll: true });
   }
 
   // ---- 友達と遊ぶ（レートなし）。部屋と札の進行は friend.js ----
@@ -570,18 +581,26 @@
   function frNext() { // 届いている手を1つ進める。遅れているときは、まとめて追いつく
     const F = m.friend, g = m.g; let e = frMove(F.n), skip = false; m.waiting = !e; if (!e) return false;
     while (e && Friend.log(F.k, F.n + 2) && !g.over) { D.apply(g, e.c, e.x); F.n++; e = g.over ? null : frMove(F.n); skip = true; }
-    if (skip) { dfLook(); dfHand(); [...g.out.map((s, i) => [s, `${i + 1}位`]), ...g.low.map(s => [s, s === g.fallen ? '都落ち' : '反則上がり'])].forEach(([s, x]) => did(dfAt[s], x)); if (!g.over) bjMark(dfAt[g.turn]); } if (g.over) { dfEnd(); return true; }
+    if (skip) { dfLook(); dfHand(); [...g.out.map((s, i) => [s, `${i + 1}位`]), ...g.low.map(s => [s, s === g.fallen ? '都落ち' : '反則上がり'])].forEach(([s, x]) => did(dfAt[s], x)); if (!g.over) bjMark(dfAt[g.turn]); } if (g.over || m.rated && !m.watch && (g.out.includes(0) || g.low.includes(0))) { dfEnd(); return true; }
     if (!e) { m.waiting = true; return false; } F.n++; dfPut(e.c, e.p ? '出せない' : 'パス', e.x); return true;
   }
   function frEnd(pay, title, note) {
     stop(); data.played = true; save(); m = { game: m.game, friend: {}, lobby: true }; BGM.play(null); later((pay > 0 && victory()) || 700, () => BGM.play('home')); const e = document.createElement('section'), R = Friend.room; e.className = 'sheet ' + (pay > 0 ? 'won' : pay < 0 ? 'lost' : 'even');
     e.innerHTML = `<h1>${title}</h1><div class="note2 big">${note}</div><div class="row"><button data-a="lobby">${R && R.mine ? 'ゲームを選ぶ' : '部屋に戻る'}</button>${R && R.mine ? '<button class="again" data-a="frstart">もう1回</button>' : ''}</div>`; app.append(e); live.textContent = title; if (pay < 0) S.lose(); if (R && !R.mine) later(9000, () => { if (Friend.room) frLobby(); }); // 友達は、少したつと部屋の画面へ自動で戻る
   }
-  Friend.on((type, x) => {
+  const release = () => { if (seen && seen.friend && seen.rated) Friend.leave(); seen = null; }; // 結果の画面から離れる
+  let lost = 0; // 進行役の通信が切れた時刻
+  const holding = () => { const R = Friend.room; lost = R && R.online === false ? lost || Date.now() : 0; return Friend.hosting && !(lost && Date.now() - lost > AWAY); };
+  function dfHold() { // 進行役は、残りの人の勝負が終わるまで結果の画面から離れられない。切れて10秒たったら、試合は強制終了なので待たない
+    const e = $('.sheet'), b = e && e.querySelector('.again'); if (!b || !holding()) return; const l = [...e.querySelectorAll('[data-a=home], [data-a=start]')], word = b.textContent; l.forEach(x => off(x, true)); b.textContent = '対戦中';
+    const t = setInterval(() => { if (e.isConnected && holding()) return; clearInterval(t); l.forEach(x => off(x, false)); b.textContent = word; }, 300);
+  }
+  addEventListener('beforeunload', e => { if (Friend.hosting) e.preventDefault(); }); // 進行役がページを閉じる前に、ブラウザの確認を出す
+  Friend.on(frTell); function frTell(type, x) {
     if (type === 'closed') return m && m.rated ? roomGone() : m && m.friend && frOut('部屋が終わりました'); if (type === 'game') return frGame(x); if (type === 'say') return m && m.friend && frSaid(x); if (type === 'room') return frRoom(); if (type === 'rule') return frRule();
     if (type !== 'log' || !m || !m.friend || !m.waiting || !Friend.log(m.friend.k, m.friend.n)) return;
     if (m.game === 'bomb') return bombNet(); clearInterval(limit); if (m.game === 'poker') { acts(''); pokerNet(); } else if (m.game === 'blackjack') bjNet(); else { if (m.mine) { m.mine = false; acts(''); } frNext(); }
-  });
+  }
 
   // ---- 5. ハイ＆ロー ----
   const L = E.hilo;
@@ -751,13 +770,14 @@
   function guard(host) {
     const me = m, two = m.foes.length === 1; clearInterval(watch); let since = 0; me.offAt = 0; me.backAt = 0;
     watch = setInterval(() => {
-      if (m !== me || me.over) return clearInterval(watch); const R = Friend.room; if (!R || Friend.ended(me.friend.k)) return; const t = Date.now();
-      if (R.online === false) { me.offAt = me.offAt || t; since = 0; if (t - me.offAt > (two ? AWAY : 30000)) roomEnd(-1, '通信が切れた'); return; } if (me.offAt) { me.offAt = 0; me.backAt = t; }
+      if (m !== me || me.over || me.fixed && !me.watch) return clearInterval(watch); const R = Friend.room; if (!R || Friend.ended(me.friend.k)) return; const t = Date.now();
+      if (R.online === false) { me.offAt = me.offAt || t; since = 0; if (t - me.offAt > (two || Friend.uid() === R.host ? AWAY : 30000)) me.watch ? roomGone() : roomEnd(-1, '通信が切れた'); return; } if (me.offAt) { me.offAt = 0; me.backAt = t; }
       const u = two ? me.foes[0].u : Friend.uid() === R.host ? null : R.host, p = u && R.guests[u]; if (!u || p && p.on) { since = 0; return; } since = since || t; if (!p || t - since > AWAY) roomGone();
     }, 500);
   }
   function roomGone() { // 相手（または部屋）がいなくなった。自分の通信が切れていた間のことなら、抜けたのは自分
-    if (!m || !m.rated || Friend.ended(m.friend.k) || m.done2) return; const mine = m.offAt || Date.now() - m.backAt < 5000; if (m.foes.length > 1) return roomEnd(0, '部屋が切れた'); roomEnd(mine ? -1 : 1, mine ? '通信が切れた' : '相手が抜けた');
+    if (m && m.watch && !m.cut && !Friend.ended(m.friend.k)) { m.cut = true; FX.burst('部屋が切れた'); return later(1300, dfBack); }
+    if (!m || !m.rated || m.fixed || m.done2 || Friend.ended(m.friend.k)) return; const mine = m.offAt || Date.now() - m.backAt < 5000; if (m.foes.length > 1) return roomEnd(0, '部屋が切れた'); roomEnd(mine ? -1 : 1, mine ? '通信が切れた' : '相手が抜けた');
   }
   function roomEnd(res, why) { // それまでの演出を止めて、結果を出す
     const old = m; m = { ...old, done2: true, over: true, friend: null, rated: true }; stop(); clearInterval(watch); const box = $('#acts'); if (box) box.innerHTML = ''; FX.burst(why, res > 0 ? 'up' : res < 0 ? 'down' : ''); later(1300, () => finish(res * m.mult, res > 0 ? '勝ち' : res < 0 ? '負け' : '無効試合', `<p>${why}</p>`));
@@ -820,6 +840,7 @@
     else if (a === 'share') { if (last && !b.dataset.busy) { b.dataset.busy = 1; Share.open(last).catch(() => {}).finally(() => { delete b.dataset.busy; }); } } else if (a === 'today') today(); else if (a === 'stamps') frStamps(b);
     else if (a === 'pick') choose(b.dataset.g); else if (a === 'rank') ranking(b.dataset.g);
     else if (a === 'bet') { data[b.dataset.g].bet = +b.dataset.i; save(); const c = b.closest('.bets'); c.querySelectorAll('[data-a="bet"]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); }
+    else if (a === 'watch') dfWatch(); else if (a === 'unwatch') dfBack();
     else if (!m) return; else if (a === 'help') help();
     else if (a === 'unseek') { m = null; Match.quit(); if (Friend.room) Friend.leave(); home(); } else if (a === 'cell') boardSel(+b.dataset.v); else if (a === 'col') boardPick(+b.dataset.v); else if (a === 'set') boardPick(m.sel);
     else if (['fold', 'call', 'raise', 'check'].includes(a)) { if (m.turn === 'me') { if (m.friend) { if (m.waiting) { acts(''); FX.buzz(30); Friend.move(m.friend.k, m.friend.n, a); } } else pokerAct(a); } }
@@ -837,6 +858,6 @@
     if (!m || e.repeat) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
   N.onPull(quiet => { save(); if (!quiet && !m && !document.querySelector('dialog') && !$('.sheet')) at(); }, data); Login.check(signup);
   gate();
-  const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !(Friend.room && Friend.room.code === c[1])) { Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room(); if (!data.name) setTimeout(hello);
+  const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !Friend.hosting && !(Friend.room && Friend.room.code === c[1])) { release(); Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room(); if (!data.name) setTimeout(hello);
   const want = location.hash.slice(1); if (GAMES[want]) { history.replaceState(null, '', location.pathname + location.search); home(); choose(want); } // ルールのページの「遊ぶ」から来たとき
 })();
