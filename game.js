@@ -206,6 +206,16 @@
     const box = $('.tiles:not(.frt)'), put = k => { const e = box.querySelector(`[data-g="${k}"]`), n = P.rank(k, data[k].rate) + N.above(k); let i = e.querySelector('.rib'); if (n > TOP) { if (i) i.remove(); e.classList.remove('ranked'); return; } if (!i) { i = document.createElement('span'); i.className = 'rib'; e.append(i); e.classList.add('ranked'); } i.textContent = `${num(n)}位`; };
     const next = l => { if (!l.length || !box.isConnected) return; put(l[0]); N.count(l[0], data[l[0]].rate).then(() => { if (box.isConnected) put(l[0]); }).catch(() => {}); setTimeout(next, 0, l.slice(1)); }; if (box) next(Object.keys(GAMES));
   }
+  // 重ねた画面を、端末やブラウザの「戻る」でも1枚ずつ閉じられるようにする。返す関数は、画面の中のボタンで閉じたときに履歴を元へ戻す
+  const layers = []; let skip = 0, gone = 0;
+  const layer = back => {
+    layers.push(back); history.pushState({ doc: 1 }, '');
+    return () => { const i = layers.indexOf(back); if (i < 0) return; layers.splice(i, 1); if (!gone++) queueMicrotask(() => { skip++; history.go(-gone); gone = 0; }); };
+  };
+  addEventListener('popstate', () => {
+    if (!skip) { const back = layers.pop(); if (back) back(); return; }
+    skip--; if (!Friend.room && /^#room-/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search); // 重ねている間に部屋が終わった。古い部屋に入り直さない
+  });
   // ルールとサイト紹介を、ゲームの上に重ねて開く。別のページへ移らないので、BGMが止まらない
   function doc(href) {
     const d = document.createElement('dialog'), f = document.createElement('iframe'), under = document.querySelector('.menu'); d.className = 'doc'; d.setAttribute('aria-label', 'ルール'); d.innerHTML = '<div class="top"><button class="nav">戻る</button></div>'; f.title = 'ルール'; f.src = href; d.append(f); document.body.append(d);
@@ -215,8 +225,8 @@
       x.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
       x.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return; const u = new URL(a.href); if (u.origin !== location.origin) { a.target = '_blank'; a.rel = 'noopener'; return; } if (u.pathname === x.location.pathname && u.hash) return; e.preventDefault(); S.tap(); if (/\.html$/.test(u.pathname)) return f.contentWindow.location.replace(u.href); shut(u.hash.slice(1) || 'home'); });
     };
-    d.querySelector('.nav').onclick = () => { S.tap(); shut(); }; const back = () => shut(); history.pushState({ doc: 1 }, ''); addEventListener('popstate', back);
-    d.onclose = () => { removeEventListener('popstate', back); d.remove(); if (history.state && history.state.doc) history.back(); if (!then) return; if (under && under.open) under.close(); setTimeout(() => { if (GAMES[then]) { home(); choose(then); } }, 80); }; d.tabIndex = -1; d.showModal();
+    d.querySelector('.nav').onclick = () => { S.tap(); shut(); }; const done = layer(() => shut());
+    d.onclose = () => { done(); d.remove(); if (!then) return; if (under && under.open) under.close(); setTimeout(() => { if (GAMES[then]) { home(); choose(then); } }, 80); }; d.tabIndex = -1; d.showModal();
   }
   document.addEventListener('click', e => { const a = e.target.closest('a[href^="rules/"], a[href="about.html"]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); S.tap(); doc(a.getAttribute('href')); });
   // 戦績の中身。k なしは全体（アカウントのタブ）、k ありはそのゲームだけ（右から重なる画面）
@@ -591,16 +601,17 @@
     app.append(d); d.addEventListener('click', e => { if (e.target !== d) return; const q = d.getBoundingClientRect(); if (e.clientY < q.top || e.clientX < q.left || e.clientX > q.right) { e.stopPropagation(); d.close(); } }); d.onclose = () => { d.remove(); frRoom(); }; d.querySelector('.bets').onclick = e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); S.tap(); Friend.setRule('b', +b.dataset.bt); }; frRule(); d.showModal(); d.querySelector('.go').focus({ focusVisible: false });
   }
   function frRules() { // ルール設定。右から重なる1枚の画面で、「禁止上がり」はさらに奥へ進む。変えられるのは部屋を作った人だけ
-    const d = document.createElement('dialog'), sw = ([k, name]) => `<button class="cell" role="switch" data-k="${k}"><span>${name}</span><i class="sw"></i></button>`, nav = (x, name) => `<button class="nav" data-x="${x}">${name}</button>`; d.className = 'page'; d.setAttribute('aria-label', 'ルール設定');
+    const d = document.createElement('dialog'), sw = ([k, name]) => `<button class="cell" role="switch" data-k="${k}"><span>${name}</span><i class="sw"></i></button>`, nav = (x, name) => `<div class="top"><button class="nav" data-x="${x}">${name}</button></div>`; d.className = 'page'; d.setAttribute('aria-label', 'ルール設定');
     d.innerHTML = `<section class="pane">${nav('close', '戻る')}<h1>ルール設定</h1><h2>カード</h2><div class="group"><div class="cell"><span>ジョーカー</span><span class="seg" role="group" aria-label="ジョーカー">${[0, 1, 2].map(v => `<button data-k="joker" data-v="${v}">${v}枚</button>`).join('')}</span></div>${sw(D.RULES.find(x => x[0] === 'jk'))}</div>${D.SECTIONS.map(([name, a, b]) => `<h2>${name}</h2><div class="group">${D.RULES.slice(a, b).map(sw).join('')}</div>`).join('')}<h2>上がり</h2><div class="group"><button class="cell more" data-x="ban"><span>禁止上がり</span><em></em></button></div></section>
       <section class="pane" hidden>${nav('back', 'ルール設定')}<h1>禁止上がり</h1><h2>上がれない札</h2><div class="group">${D.BANS.map(([name], i) => `<button class="cell check" role="checkbox" data-b="${i}"><span>${name}</span></button>`).join('')}</div></section>`;
-    app.append(d); const [main, ban] = d.querySelectorAll('.pane'); let at = 0, busy = false;
-    const go = x => { S.tap(); if (x) at = d.scrollTop; main.hidden = x; ban.hidden = !x; d.scrollTop = x ? 0 : at; d.setAttribute('aria-label', x ? '禁止上がり' : 'ルール設定'); d.querySelector(x ? '[data-x=back]' : '[data-x=ban]').focus({ focusVisible: false, preventScroll: true }); }, shut = () => { if (busy) return; busy = true; d.classList.add('out'); setTimeout(() => d.close(), 180); };
+    app.append(d); const [main, ban] = d.querySelectorAll('.pane'); let at = 0, busy = false, undo = null;
+    const go = x => { S.tap(); if (x) { at = d.scrollTop; undo = layer(() => go(false)); } else undo(); main.hidden = x; ban.hidden = !x; d.scrollTop = x ? 0 : at; d.setAttribute('aria-label', x ? '禁止上がり' : 'ルール設定'); d.querySelector(x ? '[data-x=back]' : '[data-x=ban]').focus({ focusVisible: false, preventScroll: true }); }, shut = () => { if (busy) return; busy = true; d.classList.add('out'); setTimeout(() => d.close(), 180); };
     d.onclick = e => {
       const b = e.target.closest('button'), R = Friend.room; if (!b || !R) return; e.stopPropagation(); const { x, k, v } = b.dataset; if (x === 'close') return shut(); if (x) return go(x === 'ban'); if (!R.mine) return; S.tap();
       if (b.dataset.b) Friend.setRule('ban', R.rule.ban ^ 1 << b.dataset.b); else Friend.setRule(k, k === 'joker' ? +v : R.rule[k] ? 0 : 1);
     };
-    d.oncancel = e => { e.preventDefault(); if (ban.hidden) shut(); else go(false); }; d.onclose = () => d.remove(); frRule(); d.showModal(); d.querySelector('.nav').focus({ focusVisible: false, preventScroll: true }); d.scrollTop = 0;
+    d.oncancel = e => { e.preventDefault(); if (ban.hidden) shut(); else go(false); }; d.onclose = () => d.remove(); const done = layer(shut), gone = new MutationObserver(() => { if (d.isConnected) return; gone.disconnect(); if (undo) undo(); done(); }); gone.observe(app, { childList: true }); // 試合が始まって画面ごと消えたときも、履歴を元へ戻す
+    frRule(); d.showModal(); d.querySelector('.nav').focus({ focusVisible: false, preventScroll: true }); d.scrollTop = 0;
   }
   function frRule() { // 今の設定を画面に出す
     const R = Friend.room; if (!R || !m || !m.lobby) return; const on = D.RULES.filter(([k]) => R.rule[k]).length, ban = D.BANS.filter((_, i) => R.rule.ban >> i & 1).length;
