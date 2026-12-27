@@ -45,10 +45,12 @@ const RateNet = (function () {
       try { const { user } = await u.linkWithPopup(au.currentUser, provider(u)); login = Promise.resolve({ app, user }); return 'ok'; }
       catch (e) {
         if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(e.code)) return 'cancel'; if (e.code !== 'auth/credential-already-in-use') throw e;
-        const cred = u.GoogleAuthProvider.credentialFromError(e); const keep = await ask(); if (!keep) return 'cancel';
-        clearTimeout(timer); const old = au.currentUser; sent = ''; const came = await c.f.getDoc(c.f.doc(c.db, 'visits', old.uid)).then(s => s.exists() ? s.data() : null, () => null);
+        const cred = u.GoogleAuthProvider.credentialFromError(e), old = au.currentUser, visited = c.f.getDoc(c.f.doc(c.db, 'visits', old.uid)).then(s => s.exists() ? s.data() : null, () => null); // 選んでもらう間に読んでおく
+        const keep = await ask(); if (!keep) return 'cancel';
+        clearTimeout(timer); sent = ''; const came = await visited;
         await Promise.all([c.f.deleteDoc(c.f.doc(c.all, old.uid)), c.f.deleteDoc(c.f.doc(c.db, 'visits', old.uid)).catch(() => {})]); // この端末の古い記録は、順位と人数から外す
-        const { user } = await u.signInWithCredential(au, cred); await old.delete().catch(() => {}); login = Promise.resolve({ app, user }); ready = null; pulled = true; sent = ''; for (const o of [cache, seen]) for (const k in o) delete o[k];
+        // 古い匿名アカウントは old.delete() で消さない。Firebase の delete() は最後にログアウトするので、いま入ったGoogleのログインまで外れる
+        const { user } = await u.signInWithCredential(au, cred); login = Promise.resolve({ app, user }); ready = null; pulled = true; sent = ''; for (const o of [cache, seen]) for (const k in o) delete o[k];
         const n = await connect(), s = await n.f.getDoc(n.f.doc(n.all, n.uid)); if (came) visit({ first: came.first, seen: came.seen, old: came.old }).catch(() => {});
         if (s.exists() && keep !== 'mine') { for (const k of GAMES) Object.assign(mine[k], { run: 0, best: 0, hist: [] }); mine.log = []; take(s.data()); } else { mine.sent = ''; push(mine); } return 'ok';
       }

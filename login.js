@@ -5,7 +5,8 @@ const Login = (function () {
   let user = null, known = false, skip = false; const on = () => !!RateNet.google;
   function open(done = () => {}, must = false) {
     const G = RateNet.google, d = document.createElement('dialog'), el = s => d.querySelector(s); d.className = 'help carry login'; d.setAttribute('aria-label', 'Googleログイン'); let busy = false; const name = must ? 'Googleで登録' : 'Googleログイン';
-    const say = x => { el('.msg').textContent = x; }, draw = html => { d.innerHTML = `<h2>${name}</h2><div class="in">${html}</div><p class="msg" role="status"></p><button class="x"${must && !inApp ? ' hidden' : ''}>${must ? 'あとで' : '閉じる'}</button>`; };
+    const say = (x, wait = false) => { el('.msg').textContent = x; d.classList.toggle('wait', wait); }, // wait＝通信を待っている間。印を回し、ボタンを薄くする
+      draw = html => { d.innerHTML = `<h2>${name}</h2><div class="in">${html}</div><p class="msg" role="status"></p><button class="x"${must && !inApp ? ' hidden' : ''}>${must ? 'あとで' : '閉じる'}</button>`; };
     const ask = (text, ...yes) => new Promise(ok => { const was = el('.in'), box = document.createElement('div'); box.className = 'in'; box.innerHTML = `<p>${text}</p>${yes.map(([v, x]) => `<button data-y="${v}">${x}</button>`).join('')}<button data-y="">やめる</button>`; was.hidden = true; was.after(box); say(''); const end = v => { box.remove(); was.hidden = false; ok(v); }; box.onclick = e => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); end(b.dataset.y); } }; d.addEventListener('close', () => ok(''), { once: true }); });
     const view = () => draw(inApp ? '<p>LINEなどのアプリの中ではログインできません。SafariかChromeで開いてください。</p><button data-a="copy">URLをコピー</button>'
       : user ? '<p>ログイン中です。同じGoogleでログインすれば、どの端末でも続きから遊べます。</p><button data-a="out">ログアウト</button><button data-a="erase" class="bad">登録を消す</button>'
@@ -13,9 +14,12 @@ const Login = (function () {
     const fresh = () => { localStorage.removeItem('rate-battle-v1'); location.replace(location.pathname + location.search); };
     const act = {
       copy: async () => { const url = location.origin + location.pathname; try { await navigator.clipboard.writeText(url); say('コピーしました'); } catch { prompt('このURLを開いてください', url); } },
-      in: async () => { say('Googleの画面を開いています'); const x = await G.open(() => ask('このGoogleには、別の端末の記録があります。どちらを使いますか？選ばなかった方のレートと戦績は消えます。', ['mine', 'この端末の記録'], ['google', 'Googleの記録'])); if (x !== 'ok') return say(must ? '登録がまだ終わっていません' : ''); user = await G.user(); if (must) { d.close(); return done(); } view(); say('ログインしました'); done(); },
-      out: async () => { if (!await ask('この端末からは記録が消えます。もう一度ログインすれば戻ります。', ['1', 'ログアウトする'])) return; await G.out(); fresh(); },
-      erase: async () => { if (!await ask('レート・戦績・順位と、Googleとのつながりを全部消します。元には戻せません。', ['1', '全部消す'])) return; await G.erase(); fresh(); }
+      in: async () => {
+        say('Googleの画面を開いています', true); const back = () => { if (d.classList.contains('wait')) say('登録を確認しています', true); }; addEventListener('focus', back); // Googleの窓が閉じて戻ってきたとき
+        const x = await G.open(() => ask('このGoogleには、別の端末の記録があります。どちらを使いますか？選ばなかった方のレートと戦績は消えます。', ['mine', 'この端末の記録'], ['google', 'Googleの記録']).then(v => { if (v) say('記録を切り替えています', true); return v; })).finally(() => removeEventListener('focus', back)); if (x !== 'ok') return say(must ? '登録がまだ終わっていません' : ''); user = await G.user(); if (must) { d.close(); return done(); } view(); say('ログインしました'); done();
+      },
+      out: async () => { if (!await ask('この端末からは記録が消えます。もう一度ログインすれば戻ります。', ['1', 'ログアウトする'])) return; say('ログアウトしています', true); await G.out(); fresh(); },
+      erase: async () => { if (!await ask('レート・戦績・順位と、Googleとのつながりを全部消します。元には戻せません。', ['1', '全部消す'])) return; say('消しています', true); await G.erase(); fresh(); }
     };
     view(); document.body.append(d);
     d.onclick = async e => {
