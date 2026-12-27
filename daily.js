@@ -20,6 +20,7 @@ const Daily = (function () {
     if (news.length && now.every(t => t.now === t.need)) data.days = { last: d, n: days(data, d) + 1 };
     return news;
   }
-  return { day, tasks, list, days, record };
+  const quit = data => { if (data.today) data.today.run = 0; }; // 途中で抜けた負け。お題の連勝も切れる
+  return { day, tasks, list, days, record, quit };
 })();
 if (typeof module !== 'undefined') module.exports = Daily;
