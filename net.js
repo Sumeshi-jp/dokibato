@@ -61,10 +61,12 @@ const RateNet = (function () {
       try { await me.delete(); } catch (e) { if (e.code !== 'auth/requires-recent-login') throw e; await u.reauthenticateWithPopup(me, provider(u)); await me.delete(); }
     }
   };
-  // 自分よりレートが高い本物の人の数。5分間は同じ答えを使い、読み取り回数を抑える
+  // サーバーに残っている自分のレート（最後に送ったもの）。まだ送っていなければ null
+  const posted = game => { try { const v = JSON.parse(mine.sent)[2]; return game === 'total' ? v.reduce((a, b) => a + b, 0) : v[GAMES.indexOf(game)]; } catch { return null; } };
+  // 自分よりレートが高い本物の人の数。負けた直後は、サーバーに残る自分の古いレートも数えてしまうので、その分を引く。5分間は同じ答えを使い、読み取り回数を抑える
   async function count(game, rate) {
     const key = `${game}${rate}`; if (seen[game] && seen[game].key === key && Date.now() - seen[game].at < 3e5) return above[game];
-    const c = await connect(), s = await c.f.getCount(c.f.query(c.all, c.f.where(game, '>', rate))); seen[game] = { key, at: Date.now() }; return above[game] = s.data().count;
+    const c = await connect(), own = posted(game), s = await c.f.getCount(c.f.query(c.all, c.f.where(game, '>', rate))); seen[game] = { key, at: Date.now() }; return above[game] = Math.max(0, s.data().count - (own !== null && own > rate ? 1 : 0));
   }
   // 上位 n 人（自分は除く）。floor＝ボットだけで並べたときの n 位のレート。届かない人は載らないので読まない。自分より上の人数も数えておく
   async function around(game, rate, floor, n) {

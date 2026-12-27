@@ -800,8 +800,8 @@
     if (m && m.watch && !m.cut && !Friend.ended(m.friend.k)) { m.cut = true; FX.burst('部屋が切れた'); return later(1300, dfBack); }
     if (!m || !m.rated || m.fixed || m.done2 || Friend.ended(m.friend.k)) return; const mine = m.offAt || Date.now() - m.backAt < 5000; if (m.foes.length > 1) return roomEnd(0, '部屋が切れた'); roomEnd(mine ? -1 : 1, mine ? '通信が切れた' : '相手が抜けた');
   }
-  function roomEnd(res, why) { // それまでの演出を止めて、結果を出す
-    const old = m; m = { ...old, done2: true, over: true, friend: null, rated: true }; stop(); clearInterval(watch); const box = $('#acts'); if (box) box.innerHTML = ''; FX.burst(why, res > 0 ? 'up' : res < 0 ? 'down' : ''); later(1300, () => finish(res * m.mult, res > 0 ? '勝ち' : res < 0 ? '負け' : '無効試合', `<p>${why}</p>`));
+  function roomEnd(res, why) { // ポーカーで勝ったときは、降りたときと同じく、相手が出した分をもらう。 それまでの演出を止めて、結果を出す
+    const old = m; m = { ...old, done2: true, over: true, friend: null, rated: true }; stop(); clearInterval(watch); const box = $('#acts'); if (box) box.innerHTML = ''; FX.burst(why, res > 0 ? 'up' : res < 0 ? 'down' : ''); later(1300, () => finish(res * (res > 0 && m.game === 'poker' ? m.put.bot : m.mult), res > 0 ? '勝ち' : res < 0 ? '負け' : '無効試合', `<p>${why}</p>`));
   }
   const dot = p => `<i class="st s${p}"></i>`;
   function boardStart() {
@@ -876,7 +876,7 @@
       if (m.game === 'gravity' && /^[1-7]$/.test(e.key) && !e.repeat) return boardPick(+e.key - 1);
       if (m.game === 'gomoku' && d) { e.preventDefault(); let x = m.sel < 0 ? 6 : m.sel % g.W, y = m.sel < 0 ? 6 : Math.floor(m.sel / g.W), first = m.sel < 0; do { if (!first) { x += d[0]; y += d[1]; } first = false; } while (x >= 0 && x < g.W && y >= 0 && y < g.H && m.b[y * g.W + x]); if (x >= 0 && x < g.W && y >= 0 && y < g.H) { boardSel(y * g.W + x); $('#put').focus(); } return; }
     }
-    if (!m || e.repeat || document.querySelector('dialog[open]')) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space') { e.preventDefault(); $('#pass').click(); } });
+    if (!m || e.repeat || document.querySelector('dialog[open]')) return; if (m.game === 'hilo') { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); hiloPick(d); } } else if (m.game === 'market') { const d = { ArrowUp: 1, ArrowDown: -1, ArrowLeft: 0 }[e.key]; if (d !== undefined) { e.preventDefault(); position(d); } } else if (m.game === 'bomb' && e.code === 'Space' && $('#pass')) { e.preventDefault(); $('#pass').click(); } });
   N.onPull(quiet => { save(); if (!quiet && !m && !document.querySelector('dialog') && !$('.sheet')) at(); }, data); Login.check(signup);
   home();
   const room = () => { const c = /^#room-([a-z0-9]{6})$/.exec(location.hash); if (c && !Friend.hosting && !(Friend.room && Friend.room.code === c[1])) { release(); Friend.leave(); frOpen(c[1]); } return !!c; }; addEventListener('hashchange', room); room(); if (!data.name) setTimeout(hello);
