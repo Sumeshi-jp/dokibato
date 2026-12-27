@@ -8,9 +8,11 @@
   // 読み込みが固まったら、あきらめて取り直す。遅い回線でも終わるよう、待つ時間は15秒から2倍ずつ延ばす
   const limit = (n, f) => new Promise((ok, no) => { const a = new AbortController(), ms = slow[n] || 15000, t = setTimeout(() => { slow[n] = Math.min(ms * 2, 240000); no(new Error('timeout')); a.abort(); }, ms); f(a.signal).then(ok, no).finally(() => clearTimeout(t)); });
   const load = (c, n) => songs[n] = songs[n] || limit(n, signal => fetch(`music/${n}.mp3`, { signal }).then(x => { if (!x.ok) throw new Error(x.status); return x.arrayBuffer(); }).then(b => new Promise((ok, no) => c.decodeAudioData(b, ok, no)))).then(b => { err = null; return songs[n].buf = b; }).catch(e => { delete songs[n]; err = String(e && e.message || e); });
+  // iPhoneの消音モードでも鳴らす。その間はほかのアプリの音楽が止まるので、BGMがオフのときと、画面を離れている間は元に戻す
+  function session() { const a = navigator.audioSession, t = on && !document.hidden ? 'playback' : 'auto'; try { if (a && a.type !== t) a.type = t; } catch { /* 対応していない端末では、消音モードに従う */ } }
   const live = () => !!cur && cur.c === FX.audio() && cur.c.state === 'running'; // 本当に流れているか。作り直す前の装置の曲は、流れていないとみなす
   function sync() { // いま流すべき曲と、実際に流れている曲を合わせる
-    if (!ready) return; const c = FX.wake(), want = wanted(); if (cur && cur.c !== c) cur = null; if (cur && cur.n !== want) stop(c); if (!want || cur) return;
+    session(); if (!ready) return; const c = FX.wake(), want = wanted(); if (cur && cur.c !== c) cur = null; if (cur && cur.n !== want) stop(c); if (!want || cur) return;
     for (const k in songs) if (k !== 'home' && k !== 'win' && k !== want && songs[k].buf) delete songs[k]; // メモリをためない
     const p = load(c, want); if (!p.buf) { p.then(b => { if (b && wanted() === want) sync(); }); return; }
     const s = c.createBufferSource(), g = c.createGain(); s.buffer = p.buf; s.loop = true; s.loopStart = HEAD; s.loopEnd = HEAD + LEN[want]; g.gain.value = 0; s.connect(g); g.connect(FX.out()); s.start(0, HEAD); cur = { n: want, c, s, g, t: c.currentTime }; s.onended = () => { if (cur && cur.s === s) { cur = null; sync(); } }; // 止めていないのに曲が終わったら、流し直す
