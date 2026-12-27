@@ -27,7 +27,7 @@
 .tag { display: inline-block; margin-left: 8px; padding: 2px 6px; border-radius: 4px; background: var(--soft); font-size: 12px; white-space: nowrap; } .tag.g { background: var(--lime); color: #0d0d0f; }
 .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 12px; } .bar h2 { margin: 0; } .bar .seg { flex: 0 1 340px; } .bar .seg button { white-space: nowrap; } .dash .more { width: 100%; min-height: 44px; margin-top: 12px; font-size: 15px; } .dash h3 { margin: 20px 0 10px; font-size: 15px; font-weight: 600; }
 .dash .sub { margin: 0; font-size: 13px; line-height: 1.6; }
-.key { max-width: 360px; width: 100%; margin: 8vh auto 0; display: grid; gap: 14px; } .key label { display: grid; gap: 6px; font-size: 14px; color: var(--sub); } .key input { width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--soft); color: var(--text); font: 17px/1.2 var(--font); } .key button { min-height: 52px; margin-top: 4px; } .key p { margin: 0; min-height: 20px; font-size: 14px; color: var(--coral); text-align: center; }
+.gate { max-width: 360px; width: 100%; margin: 8vh auto 0; display: grid; gap: 14px; } .gate label { display: grid; gap: 6px; font-size: 14px; color: var(--sub); } .gate input { width: 100%; min-height: 50px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--soft); color: var(--text); font: 17px/1.2 var(--font); } .gate button { min-height: 52px; margin-top: 4px; } .gate p { margin: 0; min-height: 20px; font-size: 14px; color: var(--coral); text-align: center; }
 </style>
 </head>
 <body>
@@ -35,7 +35,7 @@
 <main class="dash">
   <header><h1>運営ダッシュボード</h1><button id="again" hidden>更新</button></header>
   <p class="when" id="when" role="status" hidden></p>
-  <form class="key" id="key" hidden><label>ID<input id="who" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label>パスワード<input id="word" type="password" autocomplete="current-password" required></label><button class="lime">開く</button><p id="no" role="alert"></p></form>
+  <form class="gate" id="key" hidden><label>ID<input id="who" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label>パスワード<input id="word" type="password" autocomplete="current-password" required></label><button class="lime">開く</button><p id="no" role="alert"></p></form>
   <div id="out"></div>
 </main>
 <script src="engine.js"></script>
